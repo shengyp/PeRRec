@@ -9,6 +9,23 @@ import sqlite3
 
 DB_PATH = Path(os.environ.get("NUTRI_MODEL_DB", Path(__file__).resolve().parent / "data" / "models.sqlite"))
 
+NUTRITION_DOMAIN_MODELS = [
+    ("FoodyLLM-8B", "local", "基于 Llama-3-8B LoRA 微调，食谱营养估算、健康评级与食品实体识别（Matej/FoodyLLM）", "", "http://127.0.0.1:11434", "营养领域 · HuggingFace", "available"),
+    ("FoodSEM-LLM", "local", "基于 Llama-3-8B 微调，食品命名实体链接与标准食品本体对齐（arXiv:2509.22125）", "", "http://127.0.0.1:11434", "营养领域 · HuggingFace", "available"),
+    ("KERL-Nutri", "local", "融合食物知识图谱与 Phi-3-mini LoRA，个性化食谱推荐与营养分析（ACL 2025）", "", "http://127.0.0.1:11434", "营养领域 · ACL 2025", "available"),
+    ("Food-R1", "local", "华科 HUSTVL 强化学习多任务食品视觉语言模型，热量与营养推理（arXiv:2606.04986）", "", "http://127.0.0.1:11434", "营养领域 · HUSTVL", "available"),
+    ("food-Qwen2-VL-2B", "local", "基于 Qwen2-VL-2B 食品领域后训练的多模态食谱与营养分析模型（AdaptLLM）", "", "http://127.0.0.1:11434", "营养领域 · AdaptLLM", "available"),
+    ("FoodLMM", "local", "复旦/SMU 通用食品多模态助手，支持食材识别、食谱生成与营养估算（IEEE TMM）", "", "http://127.0.0.1:11434", "营养领域 · IEEE TMM", "available"),
+    ("NutriGen-Llama3-8B", "local", "结合 USDA 营养数据库的个性化膳食计划生成模型（arXiv:2502.20601）", "", "http://127.0.0.1:11434", "营养领域 · USDA", "available"),
+    ("FoodSky", "local", "中科院计算所中文食品与营养大模型，食谱生成、膳食推荐与营养师问答（arXiv:2406.10261）", "", "http://127.0.0.1:11434", "营养领域 · 中科院计算所", "available"),
+]
+
+LEGACY_PLACEHOLDER_MODELS = (
+    "NutriGraph-KG-7B",
+    "NutriGraph-QA-8B",
+    "NutriGraph-Recipe-7B",
+)
+
 DEFAULT_MODELS = [
     # API models (7)
     ("gpt-3.5-turbo", "api", "OpenAI 的 gpt-3.5-turbo 模型", "", "https://api.openai.com/v1", "openai", "available"),
@@ -18,7 +35,9 @@ DEFAULT_MODELS = [
     ("deepseek-v3.2", "api", "DeepSeek V3.2 通用问答与食谱生成模型", "", "https://api.deepseek.com/v1", "deepseek", "available"),
     ("gemini-2.5-pro", "api", "Google Gemini 2.5 Pro 复杂分析模型", "", "https://generativelanguage.googleapis.com/v1beta/openai", "google", "available"),
     ("kimi-k2.5", "api", "月之暗面 Kimi K2.5 长文本问答模型", "", "https://api.moonshot.cn/v1", "moonshot", "available"),
-    # Local deployed models (13)
+    # Nutrition & Food Domain LLMs (8)
+    *NUTRITION_DOMAIN_MODELS,
+    # General local deployed models (10)
     ("Baichuan2-7B", "local", "百川 2 代 7B 本地部署模型", "", "http://127.0.0.1:11434", "Ollama / 本地部署", "available"),
     ("Baichuan2-13B", "local", "百川 2 代 13B 本地部署模型", "", "http://127.0.0.1:11434", "Ollama / 本地部署", "available"),
     ("Qwen3-8B", "local", "通义千问 Qwen3-8B 本地部署模型", "", "http://127.0.0.1:11434", "Ollama / 本地部署", "available"),
@@ -29,9 +48,6 @@ DEFAULT_MODELS = [
     ("Qwen2.5-7B-Instruct", "local", "通义千问 Qwen2.5-7B 指令模型", "", "http://127.0.0.1:11434", "Ollama / 本地部署", "available"),
     ("Qwen2.5-14B-Instruct", "local", "通义千问 Qwen2.5-14B 指令模型", "", "http://127.0.0.1:11434", "Ollama / 本地部署", "available"),
     ("DeepSeek-R1-Distill-Qwen-7B", "local", "DeepSeek-R1 蒸馏 7B 本地推理模型", "", "http://127.0.0.1:11434", "Ollama / 本地部署", "available"),
-    ("NutriGraph-KG-7B", "local", "营养知识图谱问答微调模型（7B）", "", "http://127.0.0.1:11434", "本地权重", "available"),
-    ("NutriGraph-QA-8B", "local", "个性化营养食谱问答微调模型（8B）", "", "http://127.0.0.1:11434", "本地权重", "available"),
-    ("NutriGraph-Recipe-7B", "local", "长尾食材食谱生成微调模型（7B）", "", "http://127.0.0.1:11434", "本地权重", "available"),
 ]
 
 
@@ -99,7 +115,20 @@ def connect():
             [(*row, now, now) for row in DEFAULT_MODELS],
         )
         db.execute("INSERT OR REPLACE INTO model_center_meta(key, value) VALUES('seeded', '1')")
+        db.execute("INSERT OR REPLACE INTO model_center_meta(key, value) VALUES('nutrition_domain_v1', '1')")
         db.commit()
+    else:
+        migrated = db.execute("SELECT value FROM model_center_meta WHERE key='nutrition_domain_v1'").fetchone()
+        if not migrated:
+            now = _now()
+            db.executemany("DELETE FROM llm_models WHERE name=?", [(n,) for n in LEGACY_PLACEHOLDER_MODELS])
+            db.executemany(
+                """INSERT OR IGNORE INTO llm_models(name, model_type, description, api_key, base_url, provider, status, created_at, updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                [(*row, now, now) for row in NUTRITION_DOMAIN_MODELS],
+            )
+            db.execute("INSERT OR REPLACE INTO model_center_meta(key, value) VALUES('nutrition_domain_v1', '1')")
+            db.commit()
     try:
         yield db
         db.commit()
@@ -145,10 +174,16 @@ def _validate_payload(payload: dict, partial_secret: bool = False) -> dict:
 
 def list_models(include_secret: bool = False) -> dict:
     with connect() as db:
-        rows = db.execute("SELECT * FROM llm_models ORDER BY model_type ASC, id ASC").fetchall()
+        rows = db.execute(
+            """SELECT * FROM llm_models
+               ORDER BY model_type ASC,
+                        CASE WHEN provider LIKE '营养领域%' THEN 0 ELSE 1 END ASC,
+                        id ASC"""
+        ).fetchall()
     items = [_serialize(row, include_secret=include_secret) for row in rows]
     api_models = [item for item in items if item["model_type"] == "api"]
     local_models = [item for item in items if item["model_type"] == "local"]
+    nutrition_count = sum(1 for item in items if item["provider"].startswith("营养领域"))
     return {
         "api_models": api_models,
         "local_models": local_models,
@@ -157,6 +192,7 @@ def list_models(include_secret: bool = False) -> dict:
             "total": len(items),
             "api_count": len(api_models),
             "local_count": len(local_models),
+            "nutrition_domain_count": nutrition_count,
             "available_count": sum(1 for item in items if item["status"] == "available"),
         },
     }

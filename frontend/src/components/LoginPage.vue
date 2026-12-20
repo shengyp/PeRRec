@@ -53,21 +53,21 @@ async function submit(): Promise<void> {
 <template>
   <main class="login-page">
     <div class="login-shell">
-      <div class="login-brand" aria-label="NutriGraph 营养食谱研究平台">
+      <div class="login-brand" aria-label="基于营养知识图谱与大语言模型的个性化食谱推荐系统">
         <span class="login-brand-mark">✦</span>
-        <span><strong>NutriGraph</strong><small>营养食谱研究平台</small></span>
+        <span><strong>NutriGraph</strong><small>个性化营养食谱推荐系统</small></span>
       </div>
 
       <div class="login-grid">
         <section class="login-intro" aria-labelledby="login-intro-title">
           <div class="login-intro-copy">
-            <span class="login-kicker">营养食谱研究平台</span>
+            <span class="login-kicker">营养知识图谱 · 大语言模型</span>
             <h1 id="login-intro-title">让每一餐，<br><span>更有依据。</span></h1>
-            <p>整理食材与食谱数据，探索搭配关系，查看营养结果。登录后继续你的研究与对话。</p>
+            <p>基于营养知识图谱与大语言模型，管理营养知识、发现食材搭配、生成并定制个性化营养食谱。</p>
           </div>
           <div class="login-feature-list" aria-label="平台功能">
-            <span><i class="mdi mdi-database-outline" aria-hidden="true"></i> 食谱数据</span>
-            <span><i class="mdi mdi-graph-outline" aria-hidden="true"></i> 食材关联</span>
+            <span><i class="mdi mdi-database-outline" aria-hidden="true"></i> 知识管理</span>
+            <span><i class="mdi mdi-graph-outline" aria-hidden="true"></i> 食谱推荐</span>
             <span><i class="mdi mdi-chat-outline" aria-hidden="true"></i> 营养问答</span>
           </div>
           <div class="login-art" aria-hidden="true">
@@ -110,7 +110,7 @@ async function submit(): Promise<void> {
           </div>
         </section>
       </div>
-      <footer class="login-footer">NutriGraph · 营养食谱研究平台</footer>
+      <footer class="login-footer">基于营养知识图谱与大语言模型的个性化食谱推荐系统</footer>
     </div>
   </main>
 </template>

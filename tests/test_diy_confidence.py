@@ -57,9 +57,23 @@ class DiyConfidenceTests(unittest.TestCase):
         self.assertFalse(result["evidence"]["pairs"][0]["mapped"])
         self.assertIn("鸡胸肉", result["evidence"]["unmapped"])
 
-    def test_missing_recipe_index_does_not_invent_evidence(self):
+    def test_missing_foodcom_falls_back_to_local_recipe_and_kg_evidence(self):
         with patch.object(foodcom_service, "DB_PATH", Path(self.temp.name) / "missing.sqlite"):
             result = diy_confidence.assess(self.engine, {
+                "parts": [{"id": "tofu", "grams": 100}, {"id": "spinach", "grams": 100}],
+                "servings": 1, "targets": {key: 1 for key in NUTRIENTS},
+            })
+        self.assertTrue(result["evidence"]["available"])
+        self.assertIsNotNone(result["evidence"]["support_score"])
+        self.assertGreater(result["evidence"]["support_score"], 0)
+        self.assertGreater(len(result["evidence"]["related_recipes"]), 0)
+
+    def test_missing_all_sources_does_not_invent_evidence(self):
+        empty_engine = Engine({"ingredients": self.engine.data["ingredients"], "recipes": []})
+        import kg_service
+        with patch.object(foodcom_service, "DB_PATH", Path(self.temp.name) / "missing.sqlite"), \
+             patch.object(kg_service, "DB_PATH", Path(self.temp.name) / "empty_kg.sqlite"):
+            result = diy_confidence.assess(empty_engine, {
                 "parts": [{"id": "tofu", "grams": 100}, {"id": "spinach", "grams": 100}],
                 "servings": 1, "targets": {key: 1 for key in NUTRIENTS},
             })

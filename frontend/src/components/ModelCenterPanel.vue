@@ -42,6 +42,14 @@ const filteredLocal = computed(() => {
   return kw ? list.filter(m => m.name.toLowerCase().includes(kw) || m.provider.toLowerCase().includes(kw) || m.description.toLowerCase().includes(kw)) : list
 })
 
+const nutritionDomainCount = computed(() =>
+  (data.value?.local_models ?? []).filter(m => m.provider.startsWith('营养领域')).length,
+)
+
+function isNutritionDomain(item: ModelCenterItem): boolean {
+  return item.provider.startsWith('营养领域')
+}
+
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -116,7 +124,7 @@ async function saveModel(): Promise<void> {
         provider: form.provider.trim(),
         status: form.status,
       })
-      notice.value = `已添加模型「${form.name.trim()}」，可在营养食谱问答与食谱预测 RAG 生成中直接选用。`
+      notice.value = `已添加模型「${form.name.trim()}」，可在个性化营养食谱问答与食谱推荐定制中直接选用。`
     } else if (editingId.value != null) {
       await api.updateModel({
         id: editingId.value,
@@ -163,11 +171,11 @@ async function confirmDelete(): Promise<void> {
       <div>
         <p class="mc-eyebrow">LLM MODEL CENTER</p>
         <h2>大模型中心</h2>
-        <p>统一接入和管理本地部署模型与外部 API 模型，为营养食谱问答与 RAG 食谱生成提供模型服务支撑。</p>
+        <p>统一接入和管理云端 API 模型、营养领域专用模型与本地部署模型，为个性化食谱推荐与问答提供服务支撑。</p>
       </div>
       <div class="mc-header-actions">
         <input v-model="search" class="mc-search" placeholder="筛选模型名称或提供商" aria-label="筛选模型">
-        <button class="mc-secondary" type="button" @click="emit('open-qa')">前往营养食谱问答 ↗</button>
+        <button class="mc-secondary" type="button" @click="emit('open-qa')">前往个性化食谱问答 ↗</button>
         <button class="mc-primary" type="button" @click="openCreate">＋ 添加模型</button>
       </div>
     </header>
@@ -175,7 +183,7 @@ async function confirmDelete(): Promise<void> {
     <div v-if="data" class="mc-stats">
       <article><span>模型总数</span><strong>{{ data.summary.total }}</strong><small>API 与本地模型统一管理</small></article>
       <article><span>API 模型</span><strong>{{ data.summary.api_count }}</strong><small>兼容 OpenAI 接口协议</small></article>
-      <article><span>本地部署模型</span><strong>{{ data.summary.local_count }}</strong><small>Ollama / 本地推理节点</small></article>
+      <article><span>本地部署模型</span><strong>{{ data.summary.local_count }}</strong><small>含 {{ nutritionDomainCount }} 个营养领域专用模型</small></article>
       <article><span>当前可用</span><strong>{{ data.summary.available_count }}</strong><small>已同步至问答与食谱预测</small></article>
     </div>
 
@@ -221,10 +229,10 @@ async function confirmDelete(): Promise<void> {
             <strong>本地部署模型</strong>
             <span class="mc-badge">{{ filteredLocal.length }}</span>
           </div>
-          <small>面向本地私有化推理节点（Ollama / vLLM）与领域微调模型</small>
+          <small>面向本地私有化推理节点（Ollama / vLLM）与营养领域专用大模型</small>
         </div>
         <div class="mc-grid">
-          <article v-for="item in filteredLocal" :key="item.id" class="mc-card" :class="{ disabled: item.status !== 'available' }">
+          <article v-for="item in filteredLocal" :key="item.id" class="mc-card" :class="{ disabled: item.status !== 'available', domain: isNutritionDomain(item) }">
             <div class="mc-card-top">
               <div class="mc-card-title">
                 <i class="mc-dot" :class="item.status"></i>
@@ -237,7 +245,7 @@ async function confirmDelete(): Promise<void> {
             </div>
             <p class="mc-card-desc">{{ item.description || '本地部署大语言模型' }}</p>
             <div class="mc-card-meta">
-              <span>{{ item.provider || '本地部署' }}</span>
+              <span :class="{ 'mc-domain-tag': isNutritionDomain(item) }">{{ item.provider || '本地部署' }}</span>
               <em :class="{ off: item.status !== 'available' }">{{ item.status === 'available' ? '可用' : '停用' }}</em>
             </div>
           </article>
@@ -369,6 +377,8 @@ async function confirmDelete(): Promise<void> {
 .mc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:18px}
 .mc-card{border:1px solid #e1ecf3;border-radius:12px;padding:13px 14px;background:#fafdff;display:grid;gap:8px;transition:border-color .15s,box-shadow .15s}
 .mc-card:hover{border-color:#98cde8;box-shadow:0 6px 18px #1688c014}
+.mc-card.domain{border-color:#b8dcf0;background:linear-gradient(180deg,#f2f9fd,#ffffff 48%)}
+.mc-card-meta span.mc-domain-tag{background:#1688c0;color:#ffffff}
 .mc-card.disabled{opacity:.6;background:#f4f7f9}
 .mc-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .mc-card-title{display:flex;align-items:center;gap:7px;min-width:0}

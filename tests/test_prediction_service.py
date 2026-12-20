@@ -60,6 +60,17 @@ class PredictionTaskTests(unittest.TestCase):
                 "target_name": "不存在", "target_type": "食材", "relation": "搭配",
             })
 
+    def test_pairing_only_entity_uses_two_hop_collaborative_fallback(self):
+        # 鸡蛋 only appears as a tail of 搭配 (no 属于 attribute); should still discover 坚果 via 羽衣甘蓝/菠菜
+        result = prediction_service.create_task({
+            "name": "鸡蛋搭配发现", "dataset_id": self.dataset,
+            "target_name": "鸡蛋", "target_type": "食材", "relation": "搭配",
+            "max_candidates": 10,
+        })
+        tails = [item["tail"] for item in result["candidates"]]
+        self.assertIn("坚果", tails)
+        self.assertEqual(result["candidates"][0]["status"], "待核查")
+
 
 if __name__ == "__main__":
     unittest.main()

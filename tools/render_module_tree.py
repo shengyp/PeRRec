@@ -11,44 +11,44 @@ if PYDEPS.exists():
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_PNG = ROOT / "docs" / "功能模块截图_2026-12" / "fig0_module_tree.png"
+OUT_PNG = ROOT / "docs" / "功能模块截图_2026-12-20" / "fig0_module_tree.png"
 CHROME_EXE = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 
 MODULES = [
     ("大模型中心", [
         "模型分组概览统计",
         "API 模型接入配置",
+        "营养领域模型管理",
         "本地部署模型管理",
-        "模型关键词筛选",
-        "模型编辑与删除",
+        "模型筛选与维护",
     ]),
-    ("数据管理与知识图谱", [
+    ("营养食谱知识管理", [
         "知识图谱概览管理",
         "上传格式自动校验",
         "四元组数据集维护",
         "多条件查询与统计",
         "营养数据管理检索",
-        "图谱可视化关联分析",
+        "图谱可视化探索",
     ]),
-    ("营养食材关联分析", [
-        "食材搭配预测任务",
-        "相似食材依据溯源",
-        "饮食需求自动识别",
-        "食谱匹配与关系图",
-        "差距分析与克重调整",
-        "大模型定制食谱生成",
+    ("个性化营养食谱推荐", [
+        "饮食画像模板配置",
+        "营养目标与忌口设定",
+        "图谱长尾搭配补全",
+        "推荐排序与关系图",
+        "差距诊断与定制导流",
+        "食材搭配预测分析",
     ]),
-    ("营养食谱 DIY", [
-        "自拟食谱食材录入",
-        "营养目标参数配置",
-        "搭配证据评分计算",
-        "六项营养达标核算",
+    ("个性化营养食谱定制", [
+        "基础食谱克重精调",
+        "大模型定制方案生成",
+        "自拟配方食材录入",
+        "搭配与营养达标评分",
         "食谱效果对比分析",
     ]),
-    ("营养食谱问答", [
-        "问答模型同步切换",
-        "多轮营养食谱对话",
-        "候选食谱依据溯源",
+    ("个性化营养食谱问答", [
+        "问答模型实时切换",
+        "多维度营养问答",
+        "候选食谱依据核查",
         "新建与管理会话",
         "历史对话关键词检索",
     ]),
@@ -81,7 +81,7 @@ def build_svg() -> str:
     total_w = int(cur_x - mod_gap + margin_x)
     total_h = leaf_y + leaf_h + 24
 
-    root_w = 460
+    root_w = 560
     root_x = (total_w - root_w) / 2
     root_cx = total_w / 2
 
@@ -105,7 +105,7 @@ def build_svg() -> str:
 
     # Root box
     parts.append(f'<rect class="root-box" x="{root_x}" y="{root_y}" width="{root_w}" height="{root_h}" rx="3"/>')
-    parts.append(f'<text class="root-text" x="{root_cx}" y="{root_y + 24}" text-anchor="middle">长尾知识补偿驱动的个性化营养食谱系统</text>')
+    parts.append(f'<text class="root-text" x="{root_cx}" y="{root_y + 24}" text-anchor="middle">基于营养知识图谱与大语言模型的个性化食谱推荐系统</text>')
 
     # Root down to bus1
     parts.append(f'<line class="line" x1="{root_cx}" y1="{root_y + root_h}" x2="{root_cx}" y2="{bus1_y}"/>')

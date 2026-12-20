@@ -107,6 +107,45 @@ function groupLabel(timestamp: number): string {
   return '更早'
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function formatMessageHtml(raw: string): string {
+  const escaped = escapeHtml(raw || '')
+  const lines = escaped.split(/\r?\n/)
+  const out: string[] = []
+  let inList = false
+  for (const line of lines) {
+    const trimmed = line.trim()
+    const inline = (s: string) => s
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+    if (/^#{1,4}\s+/.test(trimmed)) {
+      if (inList) { out.push('</ul>'); inList = false }
+      out.push(`<h4>${inline(trimmed.replace(/^#{1,4}\s+/, ''))}</h4>`)
+    } else if (/^[-*•]\s+/.test(trimmed)) {
+      if (!inList) { out.push('<ul>'); inList = true }
+      out.push(`<li>${inline(trimmed.replace(/^[-*•]\s+/, ''))}</li>`)
+    } else if (/^\d+\.\s+/.test(trimmed)) {
+      if (inList) { out.push('</ul>'); inList = false }
+      out.push(`<p class="chat-md-num">${inline(trimmed)}</p>`)
+    } else if (!trimmed) {
+      if (inList) { out.push('</ul>'); inList = false }
+      out.push('<div class="chat-md-gap"></div>')
+    } else {
+      if (inList) { out.push('</ul>'); inList = false }
+      out.push(`<p>${inline(line)}</p>`)
+    }
+  }
+  if (inList) out.push('</ul>')
+  return out.join('')
+}
+
 onMounted(async () => {
   try {
     const catalog = await api.models()
@@ -162,7 +201,7 @@ onMounted(async () => {
       <div class="chat-main-head">
         <div>
           <span class="chat-main-eyebrow">NUTRITION QUESTION ANSWERING</span>
-          <h1>营养食谱问答</h1>
+          <h1>个性化营养食谱问答</h1>
         </div>
         <div class="chat-model-picker">
           <div class="chat-model-top">
@@ -184,7 +223,7 @@ onMounted(async () => {
       </div>
       <div ref="scroller" class="chat-main-scroll">
         <div v-if="!active?.messages.length" class="chat-welcome-new"><span class="chat-welcome-icon">✦</span><h2>今天想了解什么？</h2><p>可以询问食材搭配、营养目标或食谱建议，模型列表实时同步自大模型中心。</p><div class="chat-starters"><button v-for="item in suggestions" :key="item" @click="send(item)">{{ item }} <span>↗</span></button></div></div>
-        <div v-else class="chat-message-list"><article v-for="item in active.messages" :key="item.id" class="chat-message-row" :class="item.role"><div class="chat-message-avatar">{{ item.role === 'user' ? '我' : '✦' }}</div><div class="chat-message-content"><div class="chat-message-meta">{{ item.role === 'user' ? '你' : '营养助手' }} <span>{{ modelLabel(item.mode) }}</span></div><p>{{ item.content }}</p></div></article></div>
+        <div v-else class="chat-message-list"><article v-for="item in active.messages" :key="item.id" class="chat-message-row" :class="item.role"><div class="chat-message-avatar">{{ item.role === 'user' ? '我' : '✦' }}</div><div class="chat-message-content"><div class="chat-message-meta">{{ item.role === 'user' ? '你' : '营养助手' }} <span>{{ modelLabel(item.mode) }}</span></div><div v-if="item.role === 'assistant'" class="chat-md" v-html="formatMessageHtml(item.content)"></div><p v-else>{{ item.content }}</p></div></article></div>
       </div>
       <div class="chat-compose"><p v-if="status" class="chat-demo-status" role="status">{{ status }}</p><div class="chat-compose-box"><textarea v-model="question" rows="2" maxlength="3000" placeholder="输入你的问题…" aria-label="输入你的问题" :disabled="busy" @keydown="onKey"></textarea><v-btn color="primary" :loading="busy" :disabled="busy || !question.trim()" append-icon="mdi-arrow-up" @click="send()">发送</v-btn></div><small>Enter 发送 · Shift + Enter 换行</small></div>
     </div>
@@ -224,6 +263,14 @@ onMounted(async () => {
 .chat-welcome-new{text-align:center;max-width:630px;margin:clamp(30px,8vh,85px) auto}.chat-welcome-icon{display:grid;place-items:center;width:66px;height:66px;margin:auto;background:#e4f3fa;color:#1688c0;border-radius:19px;font-size:32px}.chat-welcome-new h2{font-size:25px;margin:21px 0 9px;color:#163b53}.chat-welcome-new p{font-size:13px;color:#768c99}
 .chat-starters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:26px}.chat-starters button{border:1px solid #d8e8f2;border-radius:11px;padding:13px;background:#fff;color:#274c63;text-align:left;font-size:12.5px;cursor:pointer}.chat-starters button:hover{background:#f0f8fc;border-color:#a8d5e9}.chat-starters span{float:right;color:#1688c0}
 .chat-message-list{max-width:760px;margin:auto}.chat-message-row{display:flex;gap:12px;margin:20px 0}.chat-message-row.user{flex-direction:row-reverse}.chat-message-avatar{width:30px;height:30px;flex:none;border-radius:9px;display:grid;place-items:center;background:#e4f3fa;color:#1688c0}.chat-message-row.user .chat-message-avatar{background:#dff0fa;color:#137aad}.chat-message-content{max-width:80%;border:1px solid #deebf3;border-radius:13px;padding:12px 15px;background:#fff}.chat-message-row.user .chat-message-content{background:#1688c0;border-color:#1688c0;color:#fff}.chat-message-meta{font-size:11px;font-weight:700;color:#1688c0}.chat-message-meta span{font-weight:400;color:#8297a6;margin-left:7px}.chat-message-content p{white-space:pre-wrap;font-size:13px;line-height:1.7;margin:7px 0 0}
+.chat-md{margin-top:7px;font-size:13px;line-height:1.7;color:#173b52}
+.chat-md :deep(h4){margin:10px 0 4px;font-size:14px;font-weight:800;color:#115d85}
+.chat-md :deep(p){margin:3px 0;white-space:pre-wrap}
+.chat-md :deep(ul){margin:4px 0 6px;padding-left:18px;display:grid;gap:3px}
+.chat-md :deep(li){line-height:1.65}
+.chat-md :deep(strong){color:#123c54;font-weight:700}
+.chat-md :deep(code){background:#eef6fb;color:#0f6d9c;padding:1px 5px;border-radius:4px;font-size:12px}
+.chat-md :deep(.chat-md-gap){height:6px}
 .chat-compose{padding:11px 25px 14px;border-top:1px solid #e6eef4}.chat-compose-box{display:flex;align-items:end;gap:10px;border:1px solid #cfe1ed;border-radius:13px;padding:9px;background:#fff}.chat-compose textarea{flex:1;min-width:0;resize:none;border:0;outline:0;padding:7px;color:#173b52}.chat-compose button{border:0;border-radius:9px;background:#1688c0;color:#fff;padding:10px 17px;font-weight:700;cursor:pointer}.chat-compose button:disabled{opacity:.5}.chat-compose>small{display:block;text-align:center;margin-top:6px;color:#8da0ad;font-size:10px}.chat-demo-status{font-size:11px;color:#6e8594;margin:0 0 8px}
 .chat-reference{min-width:0;min-height:0;overflow:auto;padding:22px 17px;background:#f5f9fc;border-left:1px solid #e2eaf0}
 .chat-reference-head{padding:2px 4px 14px;border-bottom:1px solid #e2eaf0}

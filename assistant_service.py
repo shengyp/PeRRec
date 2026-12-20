@@ -72,26 +72,31 @@ def model_catalog() -> dict:
             ),
         })
 
-    # Discover live Ollama models not already in Model Center
+    # Discover live Ollama / local GPU models and mark live status
     try:
-        with urllib.request.urlopen(OLLAMA_URL + "/api/tags", timeout=1.5) as response:
+        tags_opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if ("127.0.0.1" in OLLAMA_URL or "localhost" in OLLAMA_URL) else urllib.request.build_opener()
+        with tags_opener.open(OLLAMA_URL + "/api/tags", timeout=1.5) as response:
             data = json.load(response)
         names = sorted({
             item.get("name")
             for item in data.get("models", [])
             if isinstance(item, dict) and isinstance(item.get("name"), str)
         })
+        live_set = set(names)
+        for m in models:
+            if m.get("model_type") == "local" and m.get("label") in live_set:
+                m["message"] = "本地 GPU 服务已就绪，可直接实时推理"
         for name in names:
             if name in seen_names:
                 continue
             models.append({
                 "id": f"ollama:{name}",
                 "label": name,
-                "provider": "Ollama 本地模型",
+                "provider": "本地 GPU 模型",
                 "model_type": "local",
                 "available": True,
                 "configured": True,
-                "message": "本地 Ollama 模型已就绪",
+                "message": "本地 GPU 服务已就绪，可直接实时推理",
             })
         if OLLAMA_MODEL and OLLAMA_MODEL not in names and OLLAMA_MODEL not in seen_names:
             models.append({
@@ -288,8 +293,9 @@ def _invoke_llm_messages(model_id: str, messages: list[dict]) -> tuple[str | Non
         endpoint = (record["base_url"] or OLLAMA_URL).rstrip("/")
         payload = json.dumps({"model": record["name"], "messages": messages, "stream": False}, ensure_ascii=False).encode()
         req = urllib.request.Request(endpoint + "/api/chat", payload, {"Content-Type": "application/json"}, method="POST")
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if ("127.0.0.1" in endpoint or "localhost" in endpoint) else urllib.request.build_opener()
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with opener.open(req, timeout=90) as resp:
                 result = json.load(resp)
             content = result.get("message", {}).get("content", "")
             if isinstance(content, str) and content.strip():
@@ -380,17 +386,43 @@ def answer(question: str, engine: Engine, history: list[dict] | None = None,
     if not selected["available"]:
         raise ValueError(f"模型 {selected['label']} 当前不可用：{selected['message']}")
 
-    prompt = (
-        "你是营养食谱研究助手。只能根据提供的食谱和营养数值回答；不要编造营养数据或医学结论。若不能满足目标，请明确说明。"
-        "回答用简体中文，简洁列出推荐依据。推断关联不能作为真实食谱事实。\n用户问题：" + question +
-        "\n约束解析：" + json.dumps({"targets": targets, "likes": likes, "dislikes": dislikes}, ensure_ascii=False) +
-        "\n候选食谱：" + json.dumps(context, ensure_ascii=False)
+    clean_q = question.strip()
+    is_english_task = bool(re.search(r"[A-Za-z]{3,}", clean_q)) and not re.search(r"[\u4e00-\u9fff]", clean_q)
+    greeting_patterns = (
+        "你好", "您好", "嗨", "哈喽", "在吗", "你是谁", "介绍一下", "你能做什么", "怎么用", "谢谢", "感谢",
+        "hi", "hello", "hey",
     )
-    messages = [{"role": "system", "content": "你是基于本地食谱知识库的研究助手。营养值来自程序计算，不可篡改。"}]
-    for item in (history or [])[-8:]:
-        if item.get("role") in ("user", "assistant"):
-            messages.append({"role": item["role"], "content": item.get("content", "")[:2000]})
-    messages.append({"role": "user", "content": prompt})
+    is_smalltalk = (
+        len(clean_q) <= 18
+        and not targets
+        and not likes
+        and not dislikes
+        and any(g in clean_q.lower() for g in greeting_patterns)
+    )
+
+    if is_smalltalk:
+        messages = [
+            {
+                "role": "system",
+                "content": "你是“个性化营养食谱推荐系统”的智能助手。请用友好、简洁的简体中文直接回应用户的问候或问题，可以简短说明你支持按热量/蛋白质/低钠和食材偏好推荐食谱、分析营养成分，不要主动输出无关的食谱评测或历史任务。",
+            },
+            {"role": "user", "content": clean_q},
+        ]
+    elif is_english_task:
+        messages = [{"role": "user", "content": clean_q}]
+    else:
+        prompt = (
+            "请直接针对下面的【用户当前问题】用简体中文作答。不要被上一轮对话的格式（如红绿灯标签等）带偏。\n"
+            "若问题涉及食谱推荐或营养数值，请严格依据下方系统检索与精确验算的【候选食谱】作答，禁止篡改或编造营养数值；推断关联不可当成真实食谱事实。\n"
+            f"【用户当前问题】{clean_q}\n"
+            f"【解析出的约束】{json.dumps({'targets': targets, 'likes': likes, 'dislikes': dislikes}, ensure_ascii=False)}\n"
+            f"【系统检索与精确验算候选食谱】{json.dumps(context, ensure_ascii=False)}"
+        )
+        messages = [{"role": "system", "content": "你是基于营养知识图谱与精确验算引擎的中文食谱问答助手。所有营养数值必须以程序验算结果为准，不可篡改。"}]
+        for item in (history or [])[-6:]:
+            if item.get("role") in ("user", "assistant"):
+                messages.append({"role": item["role"], "content": item.get("content", "")[:1200]})
+        messages.append({"role": "user", "content": prompt})
 
     content, saved_mode, note = _invoke_llm_messages(effective_id, messages)
     if content is None:

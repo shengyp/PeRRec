@@ -353,7 +353,7 @@ def main():
     auth.init_db()
     host = os.environ.get("NUTRI_HOST", "127.0.0.1")
     port = int(os.environ.get("NUTRI_PORT", "8765"))
-    print(f"长尾营养食谱系统: http://{host}:{port}", flush=True)
+    print(f"基于营养知识图谱与大语言模型的个性化食谱推荐系统: http://{host}:{port}", flush=True)
     ThreadingHTTPServer((host, port), Handler).serve_forever()
 
 

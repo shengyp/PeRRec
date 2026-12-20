@@ -31,7 +31,11 @@ class AnnotationFeaturesTest(unittest.TestCase):
     def test_model_center_crud_and_catalog_sync(self):
         listing = model_service.list_models()
         self.assertEqual(listing["summary"]["api_count"], 7)
-        self.assertEqual(listing["summary"]["local_count"], 13)
+        self.assertEqual(listing["summary"]["local_count"], 18)
+        self.assertEqual(listing["summary"]["nutrition_domain_count"], 8)
+        local_names = [m["name"] for m in listing["local_models"]]
+        for expected in ("FoodyLLM-8B", "FoodSEM-LLM", "KERL-Nutri", "Food-R1", "FoodLMM", "FoodSky"):
+            self.assertIn(expected, local_names[:8])
 
         created = model_service.create_model({
             "name": "custom-nutri-llm",

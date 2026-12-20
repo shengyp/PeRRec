@@ -52,7 +52,113 @@ def entities(dataset_id=None, q="", relation="", limit=30):
         return [dict(row) for row in db.execute(sql, params)]
 
 
+def _compatible_types(target_type: str) -> tuple[str, ...]:
+    if target_type in ("食材", "长尾食材"):
+        return ("食材", "长尾食材")
+    return (target_type,)
+
+
+def _predict_pairing_two_hop(db, dataset_id, target_name, target_type, relation, max_candidates):
+    """Fallback for symmetric pairing relations when an entity lacks non-pairing attributes."""
+    all_pairs = [dict(row) for row in db.execute(
+        """SELECT id,head,head_type,relation,tail,tail_type,confidence,evidence,source
+           FROM triples WHERE dataset_id=? AND relation=?
+           ORDER BY confidence DESC,id DESC LIMIT 4000""",
+        (dataset_id, relation),
+    )]
+    adj: dict[tuple[str, str], dict[tuple[str, str], dict]] = {}
+    for row in all_pairs:
+        a = (row["head"], row["head_type"])
+        b = (row["tail"], row["tail_type"])
+        adj.setdefault(a, {})[b] = row
+        adj.setdefault(b, {})[a] = row
+
+    target_key = (target_name, target_type)
+    direct = adj.get(target_key, {})
+    if not direct:
+        return [], "目标食材在当前知识库中尚无搭配记录，无法推理间接搭配。"
+
+    direct_keys = set(direct.keys())
+    candidates: dict[tuple[str, str], dict] = {}
+    seen_support: dict[tuple[str, str], set[str]] = {}
+
+    # 1) Collaborative filtering: similar entities S sharing direct partners with target
+    for other_key, other_partners in adj.items():
+        if other_key == target_key:
+            continue
+        shared_partners = direct_keys & set(other_partners.keys())
+        if not shared_partners:
+            continue
+        sim = len(shared_partners) / len(direct_keys | set(other_partners.keys()))
+        shared_examples = [
+            {"relation": f"共同{relation}", "entity": p[0], "entity_type": p[1]}
+            for p in sorted(shared_partners)[:4]
+        ]
+        for cand_key, row in other_partners.items():
+            if cand_key == target_key or cand_key in direct_keys:
+                continue
+            score = round(0.70 * sim + 0.30 * row["confidence"], 4)
+            if not math.isfinite(score):
+                continue
+            item = candidates.setdefault(cand_key, {
+                "tail": cand_key[0], "tail_type": cand_key[1],
+                "score": 0.0, "support_count": 0, "references": [],
+                "status": "待核查",
+            })
+            if other_key[0] not in seen_support.setdefault(cand_key, set()):
+                seen_support[cand_key].add(other_key[0])
+                item["support_count"] += 1
+            item["score"] = max(item["score"], score)
+            if len(item["references"]) < 5:
+                item["references"].append({
+                    "reference_id": row["id"],
+                    "similar_entity": other_key[0],
+                    "shared_neighbors": shared_examples,
+                    "similarity": round(sim, 4),
+                    "observed_confidence": row["confidence"],
+                    "source": row["source"],
+                    "evidence": row["evidence"],
+                })
+
+    # 2) Direct 2-hop bridge (target - partner - candidate) if collaborative filtering was sparse
+    if not candidates:
+        for partner_key, edge1 in direct.items():
+            for cand_key, edge2 in adj.get(partner_key, {}).items():
+                if cand_key == target_key or cand_key in direct_keys:
+                    continue
+                conf = min(edge1["confidence"], edge2["confidence"])
+                score = round(0.65 * conf, 4)
+                item = candidates.setdefault(cand_key, {
+                    "tail": cand_key[0], "tail_type": cand_key[1],
+                    "score": 0.0, "support_count": 0, "references": [],
+                    "status": "待核查",
+                })
+                if partner_key[0] not in seen_support.setdefault(cand_key, set()):
+                    seen_support[cand_key].add(partner_key[0])
+                    item["support_count"] += 1
+                item["score"] = max(item["score"], score)
+                if len(item["references"]) < 5:
+                    item["references"].append({
+                        "reference_id": edge2["id"],
+                        "similar_entity": partner_key[0],
+                        "shared_neighbors": [{"relation": f"桥接{relation}", "entity": partner_key[0], "entity_type": partner_key[1]}],
+                        "similarity": round(conf, 4),
+                        "observed_confidence": edge2["confidence"],
+                        "source": edge2["source"],
+                        "evidence": edge2["evidence"],
+                    })
+
+    ranked = sorted(candidates.values(), key=lambda item: (-item["score"], -item["support_count"], item["tail"]))
+    for index, item in enumerate(ranked[:max_candidates], 1):
+        item["rank"] = index
+        item["references"].sort(key=lambda ref: (-ref["similarity"], -ref["observed_confidence"]))
+    result = ranked[:max_candidates]
+    note = "已基于共同搭配伙伴与关系置信度发现潜在食材搭配。" if result else "当前知识库中暂无更多可推理的新搭配候选。"
+    return result, note
+
+
 def _predict(db, dataset_id, target_name, target_type, relation, max_candidates):
+    is_pairing = "搭配" in relation
     existing = {
         (row["tail"], row["tail_type"])
         for row in db.execute(
@@ -60,6 +166,14 @@ def _predict(db, dataset_id, target_name, target_type, relation, max_candidates)
             (dataset_id, target_name, target_type, relation),
         )
     }
+    if is_pairing:
+        existing |= {
+            (row["head"], row["head_type"])
+            for row in db.execute(
+                "SELECT head,head_type FROM triples WHERE dataset_id=? AND tail=? AND tail_type=? AND relation=?",
+                (dataset_id, target_name, target_type, relation),
+            )
+        }
     # Collect both outgoing and incoming neighbor features so tail-only long-tail entities still participate
     target_features = {
         ("out", row["relation"], row["tail"], row["tail_type"])
@@ -75,15 +189,21 @@ def _predict(db, dataset_id, target_name, target_type, relation, max_candidates)
         )
     }
     if not target_features:
+        if is_pairing:
+            return _predict_pairing_two_hop(db, dataset_id, target_name, target_type, relation, max_candidates)
         return [], "目标实体缺少其他关系，无法找到有共享邻居的相似实体。"
+    compat = _compatible_types(target_type)
+    type_marks = ",".join("?" for _ in compat)
     reference_rows = [dict(row) for row in db.execute(
-        """SELECT id,head,head_type,relation,tail,tail_type,confidence,evidence,source
-           FROM triples WHERE dataset_id=? AND relation=? AND head_type=? AND head<>?
+        f"""SELECT id,head,head_type,relation,tail,tail_type,confidence,evidence,source
+           FROM triples WHERE dataset_id=? AND relation=? AND head_type IN ({type_marks}) AND head<>?
            ORDER BY confidence DESC,id DESC LIMIT 4000""",
-        (dataset_id, relation, target_type, target_name),
+        (dataset_id, relation, *compat, target_name),
     )]
     similar_heads = list(dict.fromkeys(row["head"] for row in reference_rows))[:300]
     if not similar_heads:
+        if is_pairing:
+            return _predict_pairing_two_hop(db, dataset_id, target_name, target_type, relation, max_candidates)
         return [], "没有其他同类型实体的该类真实关系可供参考。"
     placeholders = ",".join("?" for _ in similar_heads)
     related_features: dict[str, set[tuple[str, str, str, str]]] = {head: set() for head in similar_heads}
@@ -142,6 +262,8 @@ def _predict(db, dataset_id, target_name, target_type, relation, max_candidates)
         item["rank"] = index
         item["references"].sort(key=lambda ref: (-ref["similarity"], -ref["observed_confidence"]))
     result = ranked[:max_candidates]
+    if not result and is_pairing:
+        return _predict_pairing_two_hop(db, dataset_id, target_name, target_type, relation, max_candidates)
     return result, ("已找到有共享邻居支持的候选关系。" if result else "未找到满足共享邻居条件的候选关系。")
 
 

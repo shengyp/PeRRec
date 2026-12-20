@@ -4,7 +4,10 @@ import { api } from '../api'
 import FoodcomDiscoveryPanel from './FoodcomDiscoveryPanel.vue'
 import type { FoodcomSummary, KgSummary, PredictionCandidate, PredictionEntity, PredictionTask, PredictionTaskSummary } from '../types'
 
-const emit = defineEmits<{ (event: 'open-upload' | 'open-graph'): void }>()
+const emit = defineEmits<{
+  (event: 'open-upload' | 'open-graph'): void
+  (event: 'recommend-pair', payload: { first: string; second: string }): void
+}>()
 const summary = ref<KgSummary | null>(null)
 const foodcom = ref<FoodcomSummary | null>(null)
 const sourceDataset = ref<number | 'foodcom'>('foodcom')
@@ -21,29 +24,6 @@ const formSummary = ref<KgSummary | null>(null)
 const formName = ref('')
 const formRelation = ref('')
 const formLimit = ref(10)
-type LinkModel = 'gtranse' | 'ukge' | 'beurre' | 'focuse' | 'passleaf' | 'ukgse' | 'upgat' | 'gmuc' | 'gmuc-plus'
-const formModel = ref<LinkModel>('ukge')
-const modelOptions: { id: LinkModel; label: string; group: '常规模型' | '少样本模型' }[] = [
-  { id: 'gtranse', label: 'GTransE', group: '常规模型' },
-  { id: 'ukge', label: 'UKGE', group: '常规模型' },
-  { id: 'beurre', label: 'BEUrRE', group: '常规模型' },
-  { id: 'focuse', label: 'FocusE', group: '常规模型' },
-  { id: 'passleaf', label: 'PASSLEAF', group: '常规模型' },
-  { id: 'ukgse', label: 'UKGsE', group: '常规模型' },
-  { id: 'upgat', label: 'UPGAT', group: '常规模型' },
-  { id: 'gmuc', label: 'GMUC', group: '少样本模型' },
-  { id: 'gmuc-plus', label: 'GMUC+', group: '少样本模型' },
-]
-function readModelChoices(): Record<number, LinkModel> {
-  try {
-    const raw = JSON.parse(localStorage.getItem('nutrigraph-link-models') || '{}') as Record<string, string>
-    const valid = new Set(modelOptions.map(item => item.id))
-    return Object.fromEntries(Object.entries(raw).filter(([, model]) => valid.has(model as LinkModel))) as Record<number, LinkModel>
-  } catch { return {} }
-}
-const taskModels = ref<Record<number, LinkModel>>(readModelChoices())
-function modelForTask(id: number): LinkModel | null { return taskModels.value[id] ?? null }
-function modelLabel(model: LinkModel): string { return modelOptions.find(item => item.id === model)?.label ?? model }
 const entitySearch = ref('')
 const entities = ref<PredictionEntity[]>([])
 const chosenEntity = ref<PredictionEntity | null>(null)
@@ -91,7 +71,6 @@ async function openDialog(): Promise<void> {
     ?? summary.value?.relation_types?.[0]?.name ?? ''
   formName.value = ''
   formLimit.value = 10
-  formModel.value = 'ukge'
   entitySearch.value = ''
   chosenEntity.value = null
   await refreshEntities()
@@ -130,8 +109,6 @@ async function createTask(): Promise<void> {
       formRelation.value, formLimit.value,
     )
     tasks.value = await api.predictionTasks()
-    taskModels.value = { ...taskModels.value, [result.id]: formModel.value }
-    localStorage.setItem('nutrigraph-link-models', JSON.stringify(taskModels.value))
     sourceDataset.value = result.dataset.id
     activeTask.value = result
     activeCandidate.value = result.candidates[0] ?? null
@@ -145,7 +122,7 @@ function date(value: string): string { return new Date(value).toLocaleString('zh
 
 <template>
   <div class="lp-page">
-    <div class="lp-heading"><div><p class="lp-kicker">RECIPE PAIRING PREDICTION</p><h2>食材搭配预测</h2><p>{{ sourceDataset==='foodcom' ? '选择食材，查看已有搭配，并基于共现线索推荐可能的新搭配。' : '选择目标食材与关系，查找相似食材的已有记录，发现新的合理搭配。' }}</p></div><button v-if="sourceDataset!=='foodcom' && summary?.available" class="lp-primary" @click="openDialog"><span>＋</span> 新建搭配预测</button></div>
+    <div class="lp-heading"><div><p class="lp-kicker">INGREDIENT PAIRING PREDICTION</p><h2>食材搭配预测</h2><p>{{ sourceDataset==='foodcom' ? '选择食材查看已有搭配，并基于共现线索发现新搭配，一键带入食谱推荐。' : '选择目标食材与关系，结合共享特征与共同搭配伙伴预测潜在合理搭配，可直接带入个性化食谱推荐。' }}</p></div><button v-if="sourceDataset!=='foodcom' && summary?.available" class="lp-primary" @click="openDialog"><span>＋</span> 新建搭配预测任务</button></div>
     <div class="dataset-context"><label>当前数据集<select :value="sourceDataset" @change="changeSource"><option v-if="foodcom?.available" value="foodcom">中文菜谱数据 · 默认</option><option v-for="item in summary?.datasets ?? []" :key="item.id" :value="item.id">{{ item.name }}</option></select></label><p>{{ sourceDataset==='foodcom' ? '在中文菜谱真实搭配中创建搭配预测任务，并核查新的搭配建议。' : '在所选食材知识库中创建并查看搭配预测任务。' }}</p></div>
     <p v-if="error" class="lp-error" role="alert">{{ error }}</p>
     <div v-if="loading" class="lp-empty">正在读取任务与图谱信息…</div>
@@ -162,12 +139,12 @@ function date(value: string): string { return new Date(value).toLocaleString('zh
             <div class="lp-result-head"><div><span>RESULT · 任务 {{ activeTask.id }}</span><h3>{{ activeTask.name }}</h3><p>{{ activeTask.dataset.name }} · {{ date(activeTask.created_at) }}</p></div><button @click="emit('open-graph')">查看关系图谱 ↗</button></div>
             <div class="lp-query-line"><span>当前食材</span><strong>{{ activeTask.target_name }}</strong><i>— {{ activeTask.relation }} →</i><b>推荐搭配</b></div>
             <div class="lp-result-metrics"><div><span>已有同类搭配</span><strong>{{ activeTask.existing_count }}</strong></div><div><span>推荐新搭配</span><strong>{{ activeTask.candidates.length }}</strong></div><div><span>排序依据</span><strong class="lp-method">相似食材 + 关系可信度</strong></div></div>
-            <div class="lp-notice"><strong>预测模型</strong><span>{{ modelForTask(activeTask.id) ? modelLabel(modelForTask(activeTask.id)!) + ' · 已选模型配置' : '默认相似食材与可信度排序' }}</span></div>
-            <div class="lp-notice"><strong>使用提示</strong><span>分数仅用于推荐排序，建议结果尚未人工核实，不会改动原有知识库或营养数值。</span></div>
+            <div class="lp-notice"><strong>推理机制</strong><span>结合营养知识图谱双向共享邻居、共同搭配伙伴及历史关系可信度排序</span></div>
+            <div class="lp-notice"><strong>使用提示</strong><span>分数用于推荐排序，点击右侧“用该搭配推荐食谱”可直接将食材组合带入个性化食谱推荐并精确验算营养。</span></div>
             <div class="lp-candidate-section"><div class="lp-section-head"><div><span>CANDIDATE LINKS</span><h3>推荐搭配列表</h3></div><small>{{ activeTask.candidates.length }} 条</small></div>
               <p v-if="!activeTask.candidates.length" class="lp-no-candidate">{{ activeTask.note }}</p>
-              <div v-else class="lp-candidate-grid"><div class="lp-candidate-list"><button v-for="item in activeTask.candidates" :key="item.rank" :class="{active:activeCandidate?.rank===item.rank}" @click="activeCandidate=item"><span class="lp-rank">{{ String(item.rank).padStart(2,'0') }}</span><div><strong>{{ activeTask.target_name }} → {{ item.tail }}</strong><small>{{ item.tail_type }} · {{ item.support_count }} 种相似食材支持</small></div><span class="lp-score">{{ score(item.score) }}</span></button></div>
-                <aside v-if="activeCandidate" class="lp-evidence"><span class="lp-evidence-kicker">推荐搭配 · 待核查</span><h4>{{ activeTask.target_name }} <em>{{ activeTask.relation }}</em> {{ activeCandidate.tail }}</h4><p>推荐分数 <strong>{{ score(activeCandidate.score) }}</strong> · {{ activeCandidate.support_count }} 种相似食材支持</p><div v-for="reference in activeCandidate.references" :key="reference.reference_id" class="lp-reference"><div><strong>参考食材：{{ reference.similar_entity }}</strong><small>已有记录 {{ reference.reference_id }} · 可信度 {{ (reference.observed_confidence*100).toFixed(0) }}%</small></div><p>共同特点：<span v-for="neighbor in reference.shared_neighbors" :key="neighbor.relation+neighbor.entity">{{ neighbor.relation }} {{ neighbor.entity }}　</span></p><blockquote>{{ reference.evidence || '该记录未附原文说明。' }}</blockquote><small>来源：{{ reference.source }}</small></div></aside>
+              <div v-else class="lp-candidate-grid"><div class="lp-candidate-list"><button v-for="item in activeTask.candidates" :key="item.rank" :class="{active:activeCandidate?.rank===item.rank}" @click="activeCandidate=item"><span class="lp-rank">{{ String(item.rank).padStart(2,'0') }}</span><div><strong>{{ activeTask.target_name }} → {{ item.tail }}</strong><small>{{ item.tail_type }} · {{ item.support_count }} 条图谱依据支持</small></div><span class="lp-score">{{ score(item.score) }}</span></button></div>
+                <aside v-if="activeCandidate" class="lp-evidence"><span class="lp-evidence-kicker">推荐搭配 · 可一键带入推荐</span><h4>{{ activeTask.target_name }} <em>{{ activeTask.relation }}</em> {{ activeCandidate.tail }}</h4><p>推荐分数 <strong>{{ score(activeCandidate.score) }}</strong> · {{ activeCandidate.support_count }} 条图谱依据支持</p><button type="button" class="lp-primary" style="width:100%;justify-content:center;margin:8px 0 12px;" @click="emit('recommend-pair', { first: activeTask.target_name, second: activeCandidate.tail })">用该搭配推荐食谱 →</button><div v-for="reference in activeCandidate.references" :key="reference.reference_id" class="lp-reference"><div><strong>参考食材：{{ reference.similar_entity }}</strong><small>已有记录 {{ reference.reference_id }} · 可信度 {{ (reference.observed_confidence*100).toFixed(0) }}%</small></div><p>共同特点：<span v-for="neighbor in reference.shared_neighbors" :key="neighbor.relation+neighbor.entity">{{ neighbor.relation }} {{ neighbor.entity }}　</span></p><blockquote>{{ reference.evidence || '该记录未附原文说明。' }}</blockquote><small>来源：{{ reference.source }}</small></div></aside>
               </div>
             </div>
           </template>
@@ -177,12 +154,11 @@ function date(value: string): string { return new Date(value).toLocaleString('zh
 
     <div v-if="dialog" class="lp-modal-backdrop" @click.self="dialog=false">
       <section class="lp-modal" role="dialog" aria-modal="true" aria-labelledby="lp-modal-title">
-        <div class="lp-modal-head"><div><span>NEW PREDICTION TASK</span><h2 id="lp-modal-title">新建搭配预测任务</h2><p>选择目标食材与要预测的关系类型</p></div><button aria-label="关闭" @click="dialog=false">×</button></div>
+        <div class="lp-modal-head"><div><span>NEW PAIRING DISCOVERY</span><h2 id="lp-modal-title">新建食材搭配发现任务</h2><p>选择目标食材与关系类型，基于营养知识图谱发现合理搭配</p></div><button aria-label="关闭" @click="dialog=false">×</button></div>
         <div class="lp-modal-body">
-          <label>任务名称 <b>*</b><input v-model="formName" maxlength="100" placeholder="例如：菠菜新搭配探索"></label>
-          <div class="lp-form-row"><label>数据集 <b>*</b><select :value="formDataset" @change="changeDataset"><option v-for="item in summary?.datasets" :key="item.id" :value="item.id">{{ item.name }}</option></select></label><label>预测关系 <b>*</b><select v-model="formRelation"><option v-for="item in formSummary?.relation_types" :key="item.name" :value="item.name">{{ item.name }}</option></select></label></div>
-          <label>预测模型 <b>*</b><select v-model="formModel"><optgroup label="常规模型"><option v-for="item in modelOptions.filter(model => model.group === '常规模型')" :key="item.id" :value="item.id">{{ item.label }}</option></optgroup><optgroup label="少样本模型"><option v-for="item in modelOptions.filter(model => model.group === '少样本模型')" :key="item.id" :value="item.id">{{ item.label }}</option></optgroup></select></label>
-          <p class="lp-modal-tip">系统结合双向相似食材特征与已有关系可信度计算推荐排序，并完整保留原始参考依据。</p>
+          <label>任务名称 <b>*</b><input v-model="formName" maxlength="100" placeholder="例如：羽衣甘蓝搭配发现"></label>
+          <div class="lp-form-row"><label>数据集 <b>*</b><select :value="formDataset" @change="changeDataset"><option v-for="item in summary?.datasets" :key="item.id" :value="item.id">{{ item.name }}</option></select></label><label>探索关系 <b>*</b><select v-model="formRelation"><option v-for="item in formSummary?.relation_types" :key="item.name" :value="item.name">{{ item.name }}</option></select></label></div>
+          <p class="lp-modal-tip">系统综合双向共享特征、共同搭配伙伴及知识图谱关系可信度排序，并完整保留原始参考依据。</p>
           <label>目标食材/实体 <b>*</b><input v-model="entitySearch" placeholder="输入名称筛选"></label>
           <div class="lp-entity-list"><button v-for="item in entities" :key="item.type+'::'+item.name" :class="{active:chosenEntity?.name===item.name && chosenEntity?.type===item.type}" @click="chosenEntity=item"><span><strong>{{ item.name }}</strong><small>{{ item.type }} · {{ item.degree }} 条已有记录</small></span><em>{{ chosenEntity?.name===item.name && chosenEntity?.type===item.type ? '已选择' : '选择' }}</em></button><p v-if="!entities.length">没有找到相关记录，请更换关键词或关系类型。</p></div>
           <label>最多返回条数<select v-model.number="formLimit"><option :value="5">5 条</option><option :value="10">10 条</option><option :value="20">20 条</option><option :value="30">30 条</option></select></label>
