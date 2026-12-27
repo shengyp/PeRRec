@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlparse
 import auth
 from assistant_service import _load_kg_pairing_edges, answer, model_catalog, model_status, predict_recipe_qa, rag_generate_recipe
 from core import Engine, NUTRIENTS
-from csv_import import parse_csv_dataset
+from csv_import import parse_csv_dataset, parse_ingredient_mapping_csv, parse_nutrition_recipe_table_csv
 from generator import generate
 import foodcom_service
 import kg_service
@@ -117,12 +117,20 @@ class Handler(BaseHTTPRequestHandler):
                         query.get("relation", [""])[0]))
                 except ValueError as error:
                     return self.send_json({"error": str(error)}, 400)
+            if route == "/api/kg/prediction-testset":
+                try:
+                    dataset_id = parse_qs(urlparse(self.path).query).get("dataset_id", [None])[0]
+                    return self.send_json(prediction_service.test_set_preview(dataset_id))
+                except ValueError as error:
+                    return self.send_json({"error": str(error)}, 400)
             if route == "/api/kg/prediction-tasks":
                 try:
                     dataset_id = parse_qs(urlparse(self.path).query).get("dataset_id", [None])[0]
                     return self.send_json(prediction_service.list_tasks(dataset_id))
                 except ValueError as error:
                     return self.send_json({"error": str(error)}, 400)
+            if route == "/api/recipe-qa/tasks":
+                return self.send_json(prediction_service.list_recipe_qa_tasks())
             if route.startswith("/api/kg/prediction-tasks/"):
                 try:
                     item = prediction_service.get_task(route.rsplit("/", 1)[-1])
@@ -207,6 +215,50 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json([{"id": r["id"], "name": r["name"], "nutrition": engine.nutrition(r)} for r in engine.recipes])
             except ValueError as error:
                 return self.send_json({"error": str(error)}, 400)
+        if route == "/api/nutrition-table":
+            try:
+                source = parse_qs(urlparse(self.path).query).get("nutrition_dataset", [None])[0]
+                engine = nutrition_engine(source)
+                recipes_out = []
+                for r in engine.recipes:
+                    parts = []
+                    total_g = 0.0
+                    for p in r["ingredients"]:
+                        ing = engine.ingredients.get(p["id"], {})
+                        g = round(float(p["grams"]), 1)
+                        total_g += g
+                        parts.append({
+                            "id": p["id"],
+                            "name": ing.get("name", p["id"]),
+                            "category": ing.get("category", "常规食材") or "常规食材",
+                            "grams": g,
+                        })
+                    recipes_out.append({
+                        "id": r["id"],
+                        "name": r["name"],
+                        "servings": r["servings"],
+                        "total_grams": round(total_g, 1),
+                        "ingredients": parts,
+                        "nutrition": engine.nutrition(r),
+                    })
+                ingredients_out = [
+                    {
+                        "id": ing_id,
+                        "name": ing["name"],
+                        "category": ing.get("category") or "常规食材",
+                        "frequency": engine.frequency[ing_id],
+                        "tail": engine.is_tail(ing_id),
+                        "per_100g": ing["per_100g"],
+                    }
+                    for ing_id, ing in engine.ingredients.items()
+                ]
+                return self.send_json({
+                    "summary": engine.summary(),
+                    "recipes": recipes_out,
+                    "ingredients": ingredients_out,
+                })
+            except ValueError as error:
+                return self.send_json({"error": str(error)}, 400)
         if route.startswith("/api/ingredient/"):
             try:
                 source = parse_qs(urlparse(self.path).query).get("nutrition_dataset", [None])[0]
@@ -236,8 +288,9 @@ class Handler(BaseHTTPRequestHandler):
             "/api/register", "/api/login", "/api/logout", "/api/chat", "/api/recommend",
             "/api/generate", "/api/import", "/api/import-csv", "/api/reset",
             "/api/kg/import", "/api/kg/validate", "/api/kg/datasets/rename", "/api/kg/datasets/delete",
-            "/api/kg/triples/create", "/api/kg/triples/update", "/api/kg/triples/delete",
-            "/api/kg/prediction-tasks", "/api/diy/assess",
+            "/api/kg/triples/create", "/api/kg/triples/update", "/api/kg/triples/delete", "/api/kg/triples/batch-delete",
+            "/api/kg/prediction-tasks", "/api/kg/prediction-tasks/run", "/api/kg/prediction-tasks/delete",
+            "/api/recipe-qa/tasks", "/api/recipe-qa/tasks/delete", "/api/diy/assess",
             "/api/model-center/create", "/api/model-center/update", "/api/model-center/delete",
             "/api/recipe-qa/predict", "/api/recipe-qa/rag-generate",
         ):
@@ -274,6 +327,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(kg_service.update_triple(body.get("id"), body))
             if route == "/api/kg/triples/delete":
                 return self.send_json(kg_service.delete_triple(body.get("id")))
+            if route == "/api/kg/triples/batch-delete":
+                return self.send_json(kg_service.batch_delete_triples(body.get("ids")))
             if route == "/api/model-center/create":
                 return self.send_json(model_service.create_model(body), 201)
             if route == "/api/model-center/update":
@@ -296,9 +351,19 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("dislikes") or [],
                     body.get("model_id"),
                     body.get("custom_grams"),
+                    body.get("ingredient_ids"),
+                    body.get("constraints"),
                 ))
             if route == "/api/kg/prediction-tasks":
                 return self.send_json(prediction_service.create_task(body), 201)
+            if route == "/api/kg/prediction-tasks/run":
+                return self.send_json(prediction_service.run_task(body.get("id")))
+            if route == "/api/kg/prediction-tasks/delete":
+                return self.send_json(prediction_service.delete_task(body.get("id")))
+            if route == "/api/recipe-qa/tasks":
+                return self.send_json(prediction_service.save_recipe_qa_task(body), 201)
+            if route == "/api/recipe-qa/tasks/delete":
+                return self.send_json(prediction_service.delete_recipe_qa_tasks(body.get("ids")))
             if route == "/api/diy/assess":
                 return self.send_json(diy_confidence.assess(nutrition_engine(body.get('nutrition_dataset')), body))
             if route == "/api/chat":
@@ -333,7 +398,16 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/generate":
                 return self.send_json(generate(nutrition_engine(body.get('nutrition_dataset')), body.get("recipe_id"), body.get("targets")))
             if route in ("/api/import", "/api/import-csv"):
-                dataset = parse_csv_dataset(body.get("ingredient_csv"), body.get("recipe_csv"), body.get("source", "用户提供的 CSV")) if route == "/api/import-csv" else body
+                if route == "/api/import-csv":
+                    if body.get("ingredient_mapping_csv"):
+                        base = load_data() if DATA_FILE.exists() else json.loads(DEMO_FILE.read_text(encoding="utf-8"))
+                        dataset = parse_ingredient_mapping_csv(body.get("ingredient_mapping_csv", ""), base, body.get("source", "自定义食材-营养映射表"))
+                    elif body.get("recipe_table_csv"):
+                        dataset = parse_nutrition_recipe_table_csv(body.get("recipe_table_csv", ""), body.get("source", "营养食谱多列表导入"))
+                    else:
+                        dataset = parse_csv_dataset(body.get("ingredient_csv"), body.get("recipe_csv"), body.get("source", "用户提供的 CSV"))
+                else:
+                    dataset = body
                 candidate = Engine(dataset)
                 DATA_FILE.parent.mkdir(exist_ok=True)
                 temp = DATA_FILE.with_suffix(".tmp")

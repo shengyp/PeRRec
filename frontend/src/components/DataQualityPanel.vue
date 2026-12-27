@@ -43,7 +43,7 @@ onMounted(refresh)
       <div>
         <p class="eyebrow">DATA SOURCES &amp; STATISTICS</p>
         <h1>数据来源与统计分析</h1>
-        <p>汇总中文菜谱、USDA 营养数据与用户营养知识图谱的接入规模、长尾分布与统计指标。</p>
+        <p>汇总中文菜谱、USDA 营养数据与用户营养知识图谱的接入规模、小众食材分布与统计指标。</p>
       </div>
       <v-btn variant="outlined" color="primary" :loading="loading" @click="refresh">刷新统计</v-btn>
     </header>
@@ -57,10 +57,10 @@ onMounted(refresh)
         <v-chip size="small" :color="foodcom?.available ? 'success' : 'warning'" variant="tonal">{{ foodcom?.available ? '已接入统计' : '未就绪' }}</v-chip>
       </v-card>
       <v-card variant="outlined" class="quality-card">
-        <span>长尾少见食材占比</span>
+        <span>小众少见食材占比</span>
         <strong>{{ tailShare }}</strong>
-        <small>{{ fmt(foodcom?.tail_count) }} 种长尾（≤ {{ foodcom?.tail_threshold ?? '—' }} 次）· {{ fmt(headCount) }} 种常规</small>
-        <v-chip size="small" color="info" variant="tonal">长尾补偿目标区</v-chip>
+        <small>{{ fmt(foodcom?.tail_count) }} 种小众（≤ {{ foodcom?.tail_threshold ?? '—' }} 次）· {{ fmt(headCount) }} 种常规</small>
+        <v-chip size="small" color="info" variant="tonal">小众食材补偿目标区</v-chip>
       </v-card>
       <v-card variant="outlined" class="quality-card">
         <span>USDA 营养数据</span>
@@ -79,8 +79,8 @@ onMounted(refresh)
     <section class="stats-visual-grid" aria-label="可视化统计图表">
       <article class="surface stats-panel">
         <div class="research-section-head">
-          <div><h2>中文菜谱食材频次长尾分布</h2><p>横轴为食材出现在不同食谱中的次数区间，纵轴为对应食材种数。</p></div>
-          <span class="soft-badge">长尾统计</span>
+          <div><h2>中文菜谱食材频次小众分布</h2><p>横轴为食材出现在不同食谱中的次数区间，纵轴为对应食材种数。</p></div>
+          <span class="soft-badge">小众统计</span>
         </div>
         <div v-if="foodcomStats?.frequency_bins?.length" class="dq-bars">
           <div v-for="bin in foodcomStats.frequency_bins" :key="bin.label" class="dq-bar-col">

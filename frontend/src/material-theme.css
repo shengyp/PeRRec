@@ -196,7 +196,8 @@ html,body,#app{background:#f8f9fb}
 @media(max-width:620px){.portal-width{width:calc(100% - 24px)}.portal-header-inner{width:100%;padding:0 12px}.portal-nav{width:calc(100% + 24px);margin:0 -12px;padding:0 12px}.portal-account span:last-child{display:none}.portal-body{padding:14px 0 36px}.portal-section-nav{margin-bottom:16px}.portal-subtab{padding:7px 11px}.portal-layout .chat-shell{height:calc(100vh - 140px)!important;min-height:620px}}
 
 /* Compact model selector in the chat header. */
-.portal-layout .chat-model-picker{width:250px;min-width:250px;max-width:250px;gap:3px}
+.portal-layout .chat-model-picker{width:330px;min-width:300px;max-width:360px;gap:4px}
+.portal-layout .chat-model-picker .chat-model-top label,.portal-layout .chat-model-picker .chat-manage-link{white-space:nowrap}
 .portal-layout .chat-model-picker .v-input{width:100%;font-size:13px}
 .portal-layout .chat-model-picker .v-field{height:42px;min-height:42px;border-radius:8px;background:#fff}
 .portal-layout .chat-model-picker .v-field__input{min-height:40px!important;padding-top:0!important;padding-bottom:0!important;align-items:center}
@@ -272,3 +273,83 @@ html,body,#app,.v-application,.portal-layout,.portal-main{background:#f3f8fb!imp
 .portal-layout .kg-status-dot{box-shadow:0 0 0 5px #dff1fa!important}
 .portal-layout .kg-upload,.portal-layout .kg-overview,.portal-layout .kg-insights,.portal-layout .kg-table-section,.portal-layout .dc-card,.portal-layout .dc-results,.portal-layout .kgx-toolbar,.portal-layout .kgx-canvas,.portal-layout .kgx-detail,.portal-layout .lp-task-list,.portal-layout .lp-result{border-color:#dde9f1!important}
 .portal-layout input:focus,.portal-layout select:focus,.portal-layout textarea:focus{border-color:#1688c0!important;box-shadow:0 0 0 3px #1688c01a!important}
+
+/* High-contrast legibility layer for print & Word manual screenshots: replace faint grey small text with crisp dark charcoal */
+.portal-layout .mc-header p,
+.portal-layout .mc-stats span,
+.portal-layout .mc-stats small,
+.portal-layout .mc-card-desc,
+.portal-layout .mc-card-meta em,
+.portal-layout .mc-modal-lead,
+.portal-layout .mc-edit-summary span,
+.portal-layout .mc-empty,
+.portal-layout .kg-heading p,
+.portal-layout .kg-section-title p,
+.portal-layout .kg-view-tabs button small,
+.portal-layout .kg-dataset-card small,
+.portal-layout .kg-dataset-meta,
+.portal-layout .kg-rename small,
+.portal-layout .kg-file-box small,
+.portal-layout .kg-format,
+.portal-layout .kg-status small,
+.portal-layout .kg-status-date,
+.portal-layout .kg-stats article span,
+.portal-layout .kg-stats article small,
+.portal-layout .kg-check-head span,
+.portal-layout .kg-check-item small,
+.portal-layout .kg-preview-wrap small,
+.portal-layout .kg-subgraph-head small,
+.portal-layout .kg-subgraph-legend,
+.portal-layout .kg-table-scroll th,
+.portal-layout .kg-table-scroll td,
+.portal-layout .kg-table-scroll td small,
+.portal-layout .kg-muted,
+.portal-layout .kg-pagination,
+.portal-layout .kg-pagination span,
+.portal-layout .kgx-heading p,
+.portal-layout .kgx-detail p,
+.portal-layout .kgx-detail small,
+.portal-layout .kgx-facts dt,
+.portal-layout .lp-heading p,
+.portal-layout .lp-task-item small,
+.portal-layout .lp-candidate-list small,
+.portal-layout .lp-meta,
+.portal-layout .dc-heading p,
+.portal-layout .dc-card-head p,
+.portal-layout .dc-score-grid article span,
+.portal-layout .dc-score-grid article small,
+.portal-layout .dc-check-grid small,
+.portal-layout .dc-recipe-list small,
+.portal-layout .dc-pair-list small,
+.portal-layout .chat-main-head p,
+.portal-layout .chat-history-item small,
+.portal-layout .chat-ref-item small,
+.portal-layout .chat-model-picker label,
+.portal-layout .chat-model-picker small,
+.portal-layout .chat-reference-head p,
+.portal-layout .chat-reference-empty,
+.portal-layout .chat-reference-foot,
+.portal-layout .chat-reference-list p,
+.portal-layout .chat-history-group,
+.portal-layout .chat-history-empty,
+.portal-layout .chat-history-foot,
+.portal-layout .chat-welcome-new p,
+.portal-layout .chat-compose>small,
+.portal-layout .chat-message-meta span,
+.portal-layout .portal-dataset-context p,
+.portal-layout .kgx-meta,
+.portal-layout .kgx-footnote,
+.portal-layout .kgx-canvas-head small,
+.portal-layout .kgx-legend,
+.portal-layout .kgx-legend small,
+.portal-layout .rp-subtitle,
+.portal-layout .rp-meta,
+.portal-layout .portal-brand small{color:#111827!important}
+.portal-layout .kg-sg-node-sub{fill:#111827!important}
+.portal-layout input::placeholder,
+.portal-layout textarea::placeholder{color:#374151!important;opacity:1}
+.portal-layout .mc-group-head small{color:#ffffff!important}
+.portal-layout .kg-sg-node-sub-light{fill:#eaf6ff!important}
+.portal-ds-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.portal-ds-label{font-size:12.5px;font-weight:700;color:#111827;white-space:nowrap}
+.kg-stats-ds-cards{margin:12px 0 18px}

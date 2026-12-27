@@ -19,7 +19,7 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 REAL_QA_DIR = Path(r"D:\第三个工作\营养大模型调用实测\问答真实模型截图")
 BASE_URL = os.environ.get("NUTRI_URL", "http://127.0.0.1:8765")
 CHROME_EXE = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
-SAMPLE_CSV = ROOT / "templates" / "食材知识三元组.csv"
+SAMPLE_CSV = ROOT / "templates" / "食谱三元组模板.csv"
 
 
 def shot(page, name: str, full_page: bool = False):
@@ -50,7 +50,7 @@ def main():
         page = context.new_page()
         page.set_default_timeout(30000)
 
-        # ==================== 3.1 系统登录 + 3.2 大模型中心 ====================
+        # ==================== 3.1 系统登录 + 3.2 营养大模型中心 ====================
         page.goto(BASE_URL, wait_until="networkidle")
         page.wait_for_timeout(600)
 
@@ -77,30 +77,38 @@ def main():
             page.wait_for_selector("header.portal-header", timeout=15000)
         page.wait_for_timeout(700)
 
-        # m1_02: 大模型中心主页（含 8 个营养领域专用大模型）
-        click_nav(page, "大模型中心")
+        # m1_02: 营养大模型中心主页（含 8 个营养领域专用大模型专区）
+        click_nav(page, "营养大模型中心")
         page.wait_for_timeout(500)
         shot(page, "m1_02_model_center_home.png")
 
-        # m1_03: 添加模型弹窗
-        page.locator("button", has_text="添加模型").first.click()
+        # m1_03: 界面 1 — 添加营养领域 LLM 界面
+        page.locator("button", has_text="添加营养 LLM").first.click()
         page.wait_for_timeout(450)
         modal = page.locator(".mc-modal")
-        modal.locator("input").nth(0).fill("qwen-max-nutrition")
-        modal.locator("textarea").first.fill("面向营养食谱问答与个性化食谱定制的云端模型")
+        modal.locator("input").nth(0).fill("NutriChat-8B")
+        modal.locator("input").nth(1).fill("Qwen2.5-7B-Instruct LoRA")
+        modal.locator("input").nth(2).fill("营养领域 · HuggingFace")
+        modal.locator("button.mc-chip", has_text="食谱生成").click()
+        modal.locator("button.mc-chip", has_text="健康评级").click()
+        modal.locator("input").nth(5).fill("https://huggingface.co/Matej/FoodyLLM")
+        modal.locator("textarea").first.fill("面向营养估算、健康评级与个性化食谱推荐微调的营养领域大语言模型")
         shot(page, "m1_03_add_model_type.png")
         modal.locator("button", has_text="取消").click()
         page.wait_for_timeout(300)
 
         # m1_04: 编辑 API 模型（deepseek-v3.2）
         ds_card = page.locator(".mc-card", has_text="deepseek-v3.2").first
+        ds_card.scroll_into_view_if_needed()
         ds_card.locator("button.mc-icon-btn.edit").click()
         page.wait_for_timeout(450)
         shot(page, "m1_04_edit_api_model.png")
         page.locator(".mc-modal button", has_text="取消").click()
         page.wait_for_timeout(300)
 
-        # m1_05: 编辑本地营养领域模型（FoodyLLM-8B）
+        # m1_05: 界面 2 — 编辑营养领域 LLM 配置界面（FoodyLLM-8B）
+        page.evaluate("window.scrollTo(0, 0)")
+        page.wait_for_timeout(250)
         foody_card = page.locator(".mc-card", has_text="FoodyLLM-8B").first
         foody_card.scroll_into_view_if_needed()
         foody_card.locator("button.mc-icon-btn.edit").click()
@@ -109,7 +117,7 @@ def main():
         page.locator(".mc-modal button", has_text="取消").click()
         page.wait_for_timeout(300)
 
-        # m1_06: 关键词筛选营养领域模型（Food）
+        # m1_06: 关键词筛选营养领域模型（Nutrition / Food）
         page.evaluate("window.scrollTo(0, 0)")
         page.locator("input.mc-search").fill("Food")
         page.wait_for_timeout(450)
@@ -134,10 +142,14 @@ def main():
         file_input = page.locator("input[type='file']").first
         if file_input.count() > 0 and SAMPLE_CSV.exists():
             file_input.set_input_files(str(SAMPLE_CSV))
-            page.wait_for_timeout(900)
-        page.evaluate("window.scrollTo(0, 220)")
-        page.wait_for_timeout(350)
+            page.wait_for_selector(".kg-subgraph-card", timeout=15000)
+            page.wait_for_timeout(400)
+        page.evaluate("window.scrollTo(0, 260)")
+        page.wait_for_timeout(300)
         shot(page, "m2_02_kg_upload_check.png")
+        page.locator(".kg-subgraph-card").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        shot(page, "m2_02b_kg_upload_subgraph.png")
 
         page.evaluate("window.scrollTo(0, 900)")
         page.wait_for_timeout(350)
@@ -198,38 +210,36 @@ def main():
             page.wait_for_timeout(1100)
         shot(page, "m2_08_kg_viz_ring_depth2.png")
 
-        # ==================== 3.4 个性化营养食谱推荐 (7 张) ====================
+        # ==================== 3.4 个性化营养食谱推荐 (8 张：覆盖 Task A 检索 + Task B 两阶段贪心 + 搭配预测) ====================
         page.evaluate("window.scrollTo(0, 0)")
         click_nav(page, "个性化营养食谱推荐")
-        page.wait_for_selector(".rp-profile-card", timeout=10000)
+        page.wait_for_selector(".rp-parse-card", timeout=10000)
         page.wait_for_timeout(1200)
-        # m3_01: 新版结构化画像模板 + KG 推理补全横幅 + 推荐结果顶部
+        # m3_01: Task A 糖尿病案例 — 用户问题 + 语义解析槽位 + NCKG SPARQL 查询转化 + 分流横幅
         shot(page, "m3_01_rec_profile_and_hit.png")
 
-        # m3_02: 向下滚动完整展示 Top-5 推荐表与防重叠胶囊节点食谱营养关系图
-        page.evaluate("window.scrollTo(0, 440)")
+        # m3_02: Task A 命中结果 — 左边排序答案（S(r)=0.7r_n+0.3r_p）与六项 RNI 核验 + 右边食谱中心检索子图
+        page.evaluate("window.scrollTo(0, 560)")
         page.wait_for_timeout(500)
-        shot(page, "m3_02_rec_graph_and_table.png")
-
-        # m3_03: 切换 TOP 2 候选食谱（豆腐西兰花藜麦）并点击关系图节点查看属性
-        cand2 = page.locator(".rp-cand-tabs button").nth(1)
-        if cand2.count() > 0:
-            cand2.click()
-            page.wait_for_timeout(500)
         nodes = page.locator("g.rp-svg-node")
         if nodes.count() > 2:
             nodes.nth(2).click()
-            page.wait_for_timeout(400)
-        shot(page, "m3_03_rec_switch_candidate.png")
+            page.wait_for_timeout(350)
+        shot(page, "m3_02_rec_graph_and_table.png")
 
-        # m3_04: 点击“超严约束（触发定制导流）”展示差距诊断卡与定制导流入口
+        # m3_03: 切换 Task B 高血压案例 — 展示问题解析、SPARQL、未命中分流、阶段一能量缩放与阶段二收敛曲线 + 右侧食材子图
         page.evaluate("window.scrollTo(0, 0)")
         page.wait_for_timeout(300)
-        page.locator(".rp-preset-btn", has_text="超严约束").first.click()
-        page.wait_for_selector(".rp-miss-screen", timeout=10000)
-        page.wait_for_timeout(500)
-        page.evaluate("window.scrollTo(0, 340)")
-        page.wait_for_timeout(350)
+        page.locator(".rp-preset-btn", has_text="高血压两阶段贪心生成").first.click()
+        page.wait_for_selector(".rp-conv-svg", timeout=10000)
+        page.wait_for_timeout(600)
+        page.evaluate("window.scrollTo(0, 720)")
+        page.wait_for_timeout(450)
+        shot(page, "m3_03_rec_switch_candidate.png")
+
+        # m3_04: Task B 向下滚动 — 完整展示贪心迭代明细表、最终生成定制食谱（q* 锁定与六项 RNI ±5% 验算）及食材子图 SPARQL
+        page.evaluate("window.scrollTo(0, 1280)")
+        page.wait_for_timeout(450)
         shot(page, "m3_04_rec_strict_miss.png")
 
         # m3_05: 切换子页“食材搭配预测”主页

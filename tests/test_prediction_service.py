@@ -71,6 +71,40 @@ class PredictionTaskTests(unittest.TestCase):
         self.assertIn("坚果", tails)
         self.assertEqual(result["candidates"][0]["status"], "待核查")
 
+    def test_ukg_task_lifecycle_and_recipe_qa_tasks(self):
+        ts = prediction_service.test_set_preview(self.dataset)
+        self.assertTrue(len(ts["samples"]) >= 3)
+        self.assertIn("?", ts["samples"][0]["query_text"])
+        self.assertTrue(any(m["id"] == "UKGE" for m in ts["models"]))
+
+        pending = prediction_service.create_task({
+            "name": "菠菜 UKGE 实体补全", "dataset_id": self.dataset,
+            "target_name": "菠菜", "target_type": "食材", "relation": "搭配",
+            "model_name": "UKGE", "auto_run": False,
+        })
+        self.assertEqual(pending["status"], "pending")
+        self.assertEqual(pending["progress"], 0)
+
+        done = prediction_service.run_task(pending["id"])
+        self.assertEqual(done["status"], "completed")
+        self.assertEqual(done["progress"], 100)
+        self.assertEqual(done["candidates"][0]["tail"], "坚果")
+
+        remaining = prediction_service.delete_task(pending["id"])
+        self.assertFalse(any(t["id"] == pending["id"] for t in remaining))
+
+        saved = prediction_service.save_recipe_qa_task({
+            "question": "能量 500–550 kcal、蛋白质 22–26 g、钠 ≤ 400 mg",
+            "task_mode": "task_b",
+            "recipe_name": "三文鱼藜麦定制碗",
+            "summary_text": "两阶段贪心生成",
+            "answer": {"recipe": "三文鱼藜麦定制碗", "ingredients": [{"name": "三文鱼", "amount_g": 120.0}]},
+        })
+        all_qa = prediction_service.list_recipe_qa_tasks()
+        self.assertTrue(any(t["id"] == saved["id"] for t in all_qa))
+        after = prediction_service.delete_recipe_qa_tasks([saved["id"]])
+        self.assertFalse(any(t["id"] == saved["id"] for t in after))
+
 
 if __name__ == "__main__":
     unittest.main()

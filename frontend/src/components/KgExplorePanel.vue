@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api'
+import CardSelect, { type CardSelectOption } from './CardSelect.vue'
 import type { FoodcomGraphStatistics, KgDataset, KgExplore, KgGraphNode, KgSummary, KgTriple } from '../types'
 
 const emit = defineEmits<{ (event: 'open-upload'): void }>()
@@ -168,8 +169,31 @@ async function explore(): Promise<void> {
   finally { exploring.value = false }
 }
 
-async function changeDataset(event: Event): Promise<void> {
-  const value = (event.target as HTMLSelectElement).value
+const datasetCardOptions = computed<CardSelectOption[]>(() => {
+  const opts: CardSelectOption[] = []
+  if (foodcomStats.value?.available) {
+    opts.push({
+      value: 'foodcom',
+      label: '中文菜谱数据',
+      badge: '默认',
+      meta: `${foodcomStats.value.edge_count} 条组成关系`,
+      sub: '中文菜谱原始食谱索引',
+    })
+  }
+  for (const item of datasets.value) {
+    opts.push({
+      value: item.id,
+      label: item.name,
+      badge: `${item.triple_count} 条`,
+      meta: '营养食谱三元组数据集',
+      sub: `${item.filename} · ${item.source}`,
+    })
+  }
+  return opts
+})
+
+async function selectDatasetByVal(val: string | number): Promise<void> {
+  const value = String(val)
   datasetId.value = value === 'foodcom' ? 'foodcom' : Number(value)
   summary.value = datasetId.value === 'foodcom' ? foodcomSummary() : await api.kgSummary(datasetId.value)
   query.value = ''; nodeType.value = ''; relation.value = ''; depth.value = 1
@@ -218,13 +242,22 @@ function zoomBy(multiplier: number): void { zoom.value = Math.max(.7, Math.min(2
       <button @click="emit('open-upload')">前往上传数据集 →</button>
     </div>
     <template v-else>
-      <form class="kgx-toolbar" @submit.prevent="explore">
-        <label class="kgx-dataset">数据集
-          <select :value="datasetId" @change="changeDataset">
-            <option v-if="foodcomStats?.available" value="foodcom">中文菜谱数据 · 默认</option>
-            <option v-for="item in datasets" :key="item.id" :value="item.id">{{ item.name }}（{{ item.triple_count }} 条）</option>
-          </select>
-        </label>
+      <section class="kgx-ds-section">
+        <div class="kgx-ds-head">
+          <strong>选择知识图谱数据集</strong>
+          <span>点击卡片即可切换可视化分析的目标营养知识图谱</span>
+        </div>
+        <CardSelect
+          :model-value="datasetId"
+          :options="datasetCardOptions"
+          variant="cards"
+          :columns="3"
+          aria-label="选择知识图谱数据集"
+          @update:model-value="selectDatasetByVal"
+        />
+      </section>
+
+      <form class="kgx-toolbar kgx-toolbar-4" @submit.prevent="explore">
         <label class="kgx-query">实体检索<input v-model="query" placeholder="输入实体名称，如酸菜鱼 / 菠菜"></label>
         <label>实体类型<select v-model="nodeType"><option value="">全部类型</option><option v-for="item in summary.node_types" :key="item.name" :value="item.name">{{ item.name }}</option></select></label>
         <label>关系类型<select v-model="relation"><option value="">全部关系</option><option v-for="item in summary.relation_types" :key="item.name" :value="item.name">{{ item.name }}</option></select></label>
@@ -309,6 +342,11 @@ function zoomBy(multiplier: number): void { zoom.value = Math.max(.7, Math.min(2
 </template>
 
 <style scoped>
+.kgx-ds-section{background:#fff;border:1px solid #dde9f1;border-radius:14px;padding:14px 16px;margin-bottom:12px;display:grid;gap:10px;box-shadow:0 6px 20px rgba(17,65,49,.03)}
+.kgx-ds-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.kgx-ds-head strong{font-size:13.5px;color:#0f2a3d}
+.kgx-ds-head span{font-size:12px;color:#374151}
+.kgx-toolbar-4{grid-template-columns:1.5fr 1fr 1fr .9fr auto!important}
 .kgx-analysis-box{margin-top:16px;padding-top:14px;border-top:1px solid #e1ecf3}
 .kgx-analysis-box h4{margin:0 0 8px;font-size:12px;color:#4a6b7e;letter-spacing:.04em}
 .kgx-analysis-chips{display:flex;flex-wrap:wrap;gap:6px}

@@ -138,7 +138,7 @@ class Engine:
         return {"ingredient_count": len(self.ingredients), "recipe_count": len(self.recipes), "tail_count": len(tail), "tail_threshold": self.tail_threshold, "edge_count": sum(len(x) for x in self.cooccur.values()), "nutrients": LABELS, "dataset_title": title, "is_demo": title in ("内置营养食谱数据", "标准营养食谱数据")}
 
     def ingredient_rows(self) -> list[dict]:
-        return sorted(({"id": key, "name": value["name"], "category": value.get("category", ""), "frequency": self.frequency[key], "tail": self.is_tail(key)} for key, value in self.ingredients.items()), key=lambda x: (x["frequency"], x["name"]))
+        return sorted(({"id": key, "name": value["name"], "category": value.get("category", ""), "frequency": self.frequency[key], "tail": self.is_tail(key), "per_100g": value["per_100g"]} for key, value in self.ingredients.items()), key=lambda x: (x["frequency"], x["name"]))
 
     def recommend(self, targets: dict, likes: list[str], dislikes: list[str], limit: int = 10,
                   kg_pairs: list[dict] | None = None) -> list[dict]:

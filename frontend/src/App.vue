@@ -9,10 +9,10 @@ import KgDataPanel from './components/KgDataPanel.vue'
 import LinkPredictionPanel from './components/LinkPredictionPanel.vue'
 import KgExplorePanel from './components/KgExplorePanel.vue'
 import ModelCenterPanel from './components/ModelCenterPanel.vue'
-import RecipeCustomizePanel, { type AiCustomizeSeed } from './components/RecipeCustomizePanel.vue'
 import RecipePredictionPanel from './components/RecipePredictionPanel.vue'
 import EvaluationDemoPanel from './components/EvaluationDemoPanel.vue'
-import type { IngredientRow, NutrientKey, NutritionDatasetOption, Summary, User } from './types'
+import CardSelect, { type CardSelectOption } from './components/CardSelect.vue'
+import type { DiyAssessment, IngredientRow, NutrientKey, NutritionDatasetOption, Summary, User } from './types'
 
 export interface CustomizeSeed {
   name: string
@@ -23,7 +23,7 @@ export interface CustomizeSeed {
 }
 
 type ModuleId = 'models' | 'data' | 'task' | 'diy' | 'qa'
-type SectionId = 'modelcenter' | 'linktasks' | 'recipepred' | 'aicustom' | 'kg' | 'kgviz' | 'data' | 'chat' | 'diy' | 'evaluation'
+type SectionId = 'modelcenter' | 'linktasks' | 'recipepred' | 'kg' | 'kgviz' | 'data' | 'chat' | 'diy' | 'evaluation'
 interface ModuleItem {
   id: ModuleId
   number: string
@@ -35,7 +35,7 @@ interface ModuleItem {
 }
 const modules: ModuleItem[] = [
   {
-    id: 'models', number: '01', title: '大模型中心', english: 'LLM MODEL CENTER',
+    id: 'models', number: '01', title: '营养大模型中心', english: 'NUTRITION LLM CENTER',
     description: '统一接入和管理云端 API 模型、营养领域专用模型与本地部署模型，为个性化食谱推荐与问答提供支撑。',
     focus: ['API 模型', '营养领域模型', '本地部署模型'],
     sections: [
@@ -54,26 +54,25 @@ const modules: ModuleItem[] = [
   },
   {
     id: 'task', number: '03', title: '个性化营养食谱推荐', english: 'PERSONALIZED RECIPE RECOMMENDATION',
-    description: '结合用户画像、营养约束与营养知识图谱长尾搭配推理，输出可解释的 Top-K 个性化食谱推荐与关系图。',
+    description: '结合用户画像、营养约束与营养知识图谱小众食材搭配推理，输出可解释的 Top-K 个性化食谱推荐与关系图。',
     focus: ['个性化食谱推荐', '食材搭配预测', '关系图依据'],
     sections: [
-      { id: 'recipepred', label: '个性化食谱推荐', description: '设定饮食画像与营养目标，结合知识图谱长尾补全推荐食谱' },
-      { id: 'linktasks', label: '食材搭配预测', description: '基于营养知识图谱发现潜在食材搭配并一键带入推荐' },
+      { id: 'linktasks', label: '食材搭配预测', description: '加载营养食谱数据集与 UKG 图谱推理模型，在测试集上执行食材搭配预测与食谱补全任务' },
+      { id: 'recipepred', label: '个性化食谱推荐', description: '四步统一流程：区间化需求解析、食谱检索匹配（Top-3）与两阶段贪心克重生成' },
     ],
   },
   {
     id: 'diy', number: '04', title: '个性化营养食谱定制', english: 'PERSONALIZED RECIPE CUSTOMIZATION',
-    description: '支持按营养目标精调食材克重并由大模型生成定制方案，以及自拟食谱的搭配证据与达标评分。',
-    focus: ['智能克重与AI定制', '自拟配方评分', '效果对比'],
+    description: '支持导入食材-营养映射表进行定制食谱的营养含量与搭配合理性计算，并通过营养知识图谱匹配相似规范食谱开展完整对比分析。',
+    focus: ['定制食谱营养计算', '相似食谱对比分析'],
     sections: [
-      { id: 'aicustom', label: '智能克重与AI定制', description: '自动或手动调整食材克重并调用大模型生成定制方案' },
-      { id: 'diy', label: '自拟配方评分评估', description: '自由组合食材与用量，核验搭配依据与六项营养达标分' },
-      { id: 'evaluation', label: '食谱效果对比', description: '比较引入营养知识补偿前后的综合指标' },
+      { id: 'diy', label: '定制食谱营养计算', description: '导入食材-营养映射表，核算六维营养目标达成度、必选食材完整性及食材相容/相克支持分' },
+      { id: 'evaluation', label: '相似食谱对比分析', description: '基于营养知识图谱匹配相似标准食谱，核查规范食材搭配、营养克重配比并输出完整对比分析' },
     ],
   },
   {
     id: 'qa', number: '05', title: '个性化营养食谱问答', english: 'PERSONALIZED NUTRITION QA',
-    description: '选用大模型中心配置的模型（默认 DeepSeek 或本地营养大模型），开展带知识图谱与食谱依据的多轮问答。',
+    description: '选用营养大模型中心配置的模型（默认 DeepSeek 或本地营养大模型），开展带知识图谱与食谱依据的多轮问答。',
     focus: ['发起对话', '自由切换模型', '查看依据'],
     sections: [
       { id: 'chat', label: '个性化营养食谱问答', description: '选择模型并管理多轮营养对话' },
@@ -86,17 +85,28 @@ const error = ref('')
 const summary = ref<Summary | null>(null)
 const nutritionOptions = ref<NutritionDatasetOption[]>([])
 const nutritionDataset = ref<'current' | 'demo'>('demo')
-const nutritionSections = new Set<SectionId>(['recipepred', 'aicustom', 'diy', 'evaluation'])
+const nutritionSections = new Set<SectionId>(['recipepred', 'diy', 'evaluation'])
 const ingredients = ref<IngredientRow[]>([])
 const activeModule = ref<ModuleId>('models')
 const activeSection = ref<SectionId>('modelcenter')
 const recommendPairSeed = ref<{ first: string; second: string; nonce: number } | null>(null)
-const aiCustomizeSeed = ref<AiCustomizeSeed | null>(null)
 const customizeSeed = ref<CustomizeSeed | null>(null)
+const latestCustomAssessment = ref<DiyAssessment | null>(null)
+const selectedCompareRecipeId = ref<string | number | null>(null)
 const current = computed(() => modules.find(item => item.id === activeModule.value)!)
+const nutritionDatasetCardOptions = computed<CardSelectOption[]>(() =>
+  nutritionOptions.value.map(item => ({
+    value: item.id,
+    label: item.name,
+    badge: item.is_demo ? '默认' : '已导入',
+  })),
+)
+const evidenceSourceOptions: CardSelectOption[] = [
+  { value: 'local_kg', label: '营养食谱库与知识图谱', badge: '默认' },
+]
 
-async function changeNutritionDataset(event: Event): Promise<void> {
-  const value = (event.target as HTMLSelectElement).value
+async function selectNutritionDataset(val: string | number): Promise<void> {
+  const value = String(val)
   if (value !== 'current' && value !== 'demo') return
   nutritionDataset.value = value
   error.value = ''
@@ -148,16 +158,23 @@ function recommendFromPair(payload: { first: string; second: string }): void {
   activeSection.value = 'recipepred'
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
-function openAiCustomize(seed: Omit<AiCustomizeSeed, 'nonce'>): void {
-  aiCustomizeSeed.value = { ...seed, nonce: Date.now() }
-  activeModule.value = 'diy'
-  activeSection.value = 'aicustom'
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-}
 function openCustomizeWithRecipe(seed: Omit<CustomizeSeed, 'nonce'>): void {
   customizeSeed.value = { ...seed, nonce: Date.now() }
   activeModule.value = 'diy'
   activeSection.value = 'diy'
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+function onCustomAssessed(assessment: DiyAssessment): void {
+  latestCustomAssessment.value = assessment
+  if (assessment.similar_recipes?.length && selectedCompareRecipeId.value == null) {
+    selectedCompareRecipeId.value = assessment.similar_recipes[0]!.id
+  }
+}
+function openSimilarCompare(payload: { assessment: DiyAssessment; recipeId?: string | number }): void {
+  latestCustomAssessment.value = payload.assessment
+  selectedCompareRecipeId.value = payload.recipeId ?? payload.assessment.similar_recipes?.[0]?.id ?? null
+  activeModule.value = 'diy'
+  activeSection.value = 'evaluation'
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 async function loadWorkspace(): Promise<void> {
@@ -183,7 +200,7 @@ onMounted(async () => {
     <div v-else class="portal-layout" :data-module="activeModule">
       <header class="portal-header">
         <div class="portal-width portal-header-inner">
-          <button class="portal-brand" @click="activate('models')" aria-label="返回大模型中心"><span class="portal-brand-mark">✦</span><span><strong>NutriGraph</strong><small>个性化营养食谱推荐系统</small></span></button>
+          <button class="portal-brand" @click="activate('models')" aria-label="返回营养大模型中心"><span class="portal-brand-mark">✦</span><span><strong>NutriGraph</strong><small>个性化营养食谱推荐系统</small></span></button>
           <nav class="portal-nav" aria-label="主要功能">
             <v-btn v-for="item in modules" :key="item.id" variant="text" :class="{active:activeModule===item.id}" @click="activate(item.id)">{{ item.title }}</v-btn>
           </nav>
@@ -198,8 +215,20 @@ onMounted(async () => {
             <button v-for="item in current.sections" :key="item.id" class="portal-subtab" :class="{active:activeSection===item.id}" @click="selectSection(item.id)">{{ item.label }}</button>
           </nav>
           <div v-if="nutritionSections.has(activeSection)" class="dataset-context portal-dataset-context">
-            <label>营养计算数据集<select :value="nutritionDataset" @change="changeNutritionDataset"><option v-for="item in nutritionOptions" :key="item.id" :value="item.id">{{ item.name }}{{ item.is_demo ? ' · 默认' : '' }}</option></select></label>
-            <label v-if="activeSection==='diy'">食谱证据来源<select value="local_kg"><option value="local_kg">营养食谱库与知识图谱 · 默认</option></select></label>
+            <div class="portal-ds-item">
+              <span class="portal-ds-label">营养计算数据集</span>
+              <CardSelect
+                :model-value="nutritionDataset"
+                :options="nutritionDatasetCardOptions"
+                variant="pills"
+                aria-label="选择营养计算数据集"
+                @update:model-value="selectNutritionDataset"
+              />
+            </div>
+            <div v-if="activeSection==='diy'" class="portal-ds-item">
+              <span class="portal-ds-label">食谱证据来源</span>
+              <CardSelect model-value="local_kg" :options="evidenceSourceOptions" variant="pills" aria-label="食谱证据来源" />
+            </div>
             <p>{{ activeSection==='diy' ? '营养值由标准营养表精确计算，搭配依据同步检索系统食谱库与营养知识图谱。' : '本模块按所选营养数据集与用户营养知识图谱进行需求解析、食谱匹配与克重验算。' }}</p>
           </div>
           <div id="module-content" class="portal-content" :key="activeSection + '-' + nutritionDataset">
@@ -207,12 +236,11 @@ onMounted(async () => {
             <KgDataPanel v-else-if="activeSection==='kg'" @open-graph="openGraph" />
             <DataPanel v-else-if="activeSection==='data'" :summary="summary" @changed="refreshAfterImport" />
             <KgExplorePanel v-else-if="activeSection==='kgviz'" @open-upload="activate('data')" />
-            <EvaluationDemoPanel v-else-if="activeSection==='evaluation'" />
+            <EvaluationDemoPanel v-else-if="activeSection==='evaluation'" :summary="summary" :ingredients="ingredients" :nutrition-dataset="nutritionDataset" :assessment="latestCustomAssessment" :initial-recipe-id="selectedCompareRecipeId" @back-to-calc="selectSection('diy')" @assessed="onCustomAssessed" />
             <LinkPredictionPanel v-else-if="activeSection==='linktasks'" @open-upload="activate('data')" @open-graph="openGraph" @recommend-pair="recommendFromPair" />
-            <RecipePredictionPanel v-else-if="activeSection==='recipepred'" :nutrition-dataset="nutritionDataset" :summary="summary" :ingredients="ingredients" :seed-pair="recommendPairSeed" @open-ai-customize="openAiCustomize" @open-diy-customize="openCustomizeWithRecipe" />
-            <RecipeCustomizePanel v-else-if="activeSection==='aicustom'" :nutrition-dataset="nutritionDataset" :summary="summary" :ingredients="ingredients" :seed="aiCustomizeSeed" />
+            <RecipePredictionPanel v-else-if="activeSection==='recipepred'" :nutrition-dataset="nutritionDataset" :summary="summary" :ingredients="ingredients" :seed-pair="recommendPairSeed" @open-diy-customize="openCustomizeWithRecipe" />
             <ChatPanel v-else-if="activeSection==='chat'" @open-models="activate('models')" />
-            <DiyPanel :nutrition-dataset="nutritionDataset" v-else-if="activeSection==='diy'" :summary="summary" :ingredients="ingredients" :seed-recipe="customizeSeed" />
+            <DiyPanel v-else-if="activeSection==='diy'" :nutrition-dataset="nutritionDataset" :summary="summary" :ingredients="ingredients" :seed-recipe="customizeSeed" @assessed="onCustomAssessed" @open-compare="openSimilarCompare" @mapping-imported="refreshAfterImport" />
           </div>
         </div>
       </main>

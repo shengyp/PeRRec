@@ -88,6 +88,38 @@ class DiyConfidenceTests(unittest.TestCase):
                 "servings": 1, "targets": {key: 1 for key in NUTRIENTS},
             })
 
+    def test_compatibility_conflict_and_kg_similar_recipe_comparison(self):
+        with patch.object(foodcom_service, "DB_PATH", Path(self.temp.name) / "missing.sqlite"):
+            result = diy_confidence.assess(self.engine, {
+                "recipe_name": "自拟菠菜豆腐控脂碗",
+                "parts": [
+                    {"id": "tofu", "grams": 160},
+                    {"id": "spinach", "grams": 120},
+                    {"id": "rice", "grams": 170},
+                ],
+                "required_ids": ["tofu", "spinach"],
+                "servings": 1,
+                "targets": {"energy_kcal": 480, "protein_g": 26, "fat_g": 12, "carbs_g": 56, "fiber_g": 6, "sodium_mg": 400},
+            })
+        self.assertTrue(result["required_check"]["all_present"])
+        self.assertGreaterEqual(result["compatibility"]["conflict_count"], 1)
+        self.assertGreater(len(result["similar_recipes"]), 0)
+        top_sim = result["similar_recipes"][0]
+        self.assertGreater(len(top_sim["standard_ingredients"]), 0)
+        self.assertEqual(len(top_sim["comparison"]["nutrient_diffs"]), 6)
+        self.assertIn("standard_nutrition", top_sim)
+
+    def test_ingredient_mapping_csv_import_normalizes_unit_grams(self):
+        from csv_import import parse_ingredient_mapping_csv
+        csv_text = (
+            "食材编号,食材名称,食材类别,基准计算量(g),能量(kcal),蛋白质(g),脂肪(g),碳水(g),膳食纤维(g),钠(mg)\n"
+            "oats,燕麦片,全谷物主食,50,190,6.8,3.4,33.2,5.3,3\n"
+        )
+        merged = parse_ingredient_mapping_csv(csv_text, self.engine.data, "测试映射表")
+        oats = next(i for i in merged["ingredients"] if i["id"] == "oats")
+        self.assertAlmostEqual(oats["per_100g"]["energy_kcal"], 380.0)
+        self.assertEqual(len(merged["recipes"]), len(self.engine.data["recipes"]))
+
 
 if __name__ == "__main__":
     unittest.main()

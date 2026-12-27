@@ -1,91 +1,446 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { api } from '../api'
+import type { DiyAssessment, DiySimilarRecipe, IngredientRow, NutrientKey, Summary } from '../types'
 
-type Metric = { name: string; baseline: number | null; compensated: number | null }
-const experiment = ref('')
-const sampleCount = ref<number | null>(null)
-const rows = ref<Metric[]>([
-  { name: '少见食材被推荐的比例', baseline: null, compensated: null },
-  { name: '前 10 条搭配建议命中率', baseline: null, compensated: null },
-  { name: '推荐符合需求的比例', baseline: null, compensated: null },
-  { name: '营养目标达标率', baseline: null, compensated: null },
-])
-const result = ref<Metric[] | null>(null)
-const resultName = ref('')
-const resultCount = ref<number | null>(null)
-const message = ref('')
-const ready = computed(() => experiment.value.trim() && sampleCount.value !== null && sampleCount.value > 0 &&
-  rows.value.every(row => row.baseline !== null && row.compensated !== null &&
-    Number.isFinite(Number(row.baseline)) && Number.isFinite(Number(row.compensated)) &&
-    Number(row.baseline) >= 0 && Number(row.baseline) <= 100 &&
-    Number(row.compensated) >= 0 && Number(row.compensated) <= 100))
-function loadExample(): void {
-  experiment.value = '对照样例：加入少见食材建议'
-  sampleCount.value = 120
-  rows.value = [
-    { name: '少见食材被推荐的比例', baseline: 36, compensated: 54 },
-    { name: '前 10 条搭配建议命中率', baseline: 42, compensated: 51 },
-    { name: '推荐符合需求的比例', baseline: 48, compensated: 53 },
-    { name: '营养目标达标率', baseline: 68, compensated: 68 },
-  ]
-  result.value = null
-  message.value = '已填入示例数据。数字仅用于体验页面，可直接修改。'
+const props = defineProps<{
+  summary: Summary
+  ingredients: IngredientRow[]
+  nutritionDataset: 'current' | 'demo'
+  assessment: DiyAssessment | null
+  initialRecipeId?: string | number | null
+}>()
+
+const emit = defineEmits<{
+  (event: 'back-to-calc'): void
+  (event: 'assessed', assessment: DiyAssessment): void
+}>()
+
+const localAssessment = ref<DiyAssessment | null>(props.assessment)
+const selectedId = ref<string | number | null>(props.initialRecipeId ?? null)
+const loading = ref(false)
+const error = ref('')
+
+const fmt = (value: number | null | undefined) =>
+  value == null ? '—' : value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+
+const activeAssessment = computed(() => props.assessment ?? localAssessment.value)
+const similarRecipes = computed<DiySimilarRecipe[]>(() => activeAssessment.value?.similar_recipes ?? [])
+const selectedSimilar = computed<DiySimilarRecipe | null>(() => {
+  if (!similarRecipes.value.length) return null
+  if (selectedId.value != null) {
+    const hit = similarRecipes.value.find(r => String(r.id) === String(selectedId.value))
+    if (hit) return hit
+  }
+  return similarRecipes.value[0] ?? null
+})
+
+const customPassedCount = computed(() =>
+  activeAssessment.value ? activeAssessment.value.checks.filter(c => c.passed).length : 0,
+)
+
+function barWidth(val: number, otherVal: number, targetVal: number): string {
+  const maxRef = Math.max(val, otherVal, targetVal, 1) * 1.15
+  return Math.min(100, Math.max(4, Math.round((val / maxRef) * 100))) + '%'
 }
-function generate(): void {
-  if (!ready.value) { message.value = '请填写对比名称、食谱数量和 0–100 范围内的结果。'; return }
-  resultName.value = experiment.value.trim()
-  resultCount.value = sampleCount.value
-  result.value = rows.value.map(row => ({ ...row }))
-  message.value = '已生成页面预览。结果来自你填写的数据，尚未经过实际测试。'
+
+function signedDelta(val: number, unit = ''): string {
+  const prefix = val > 0 ? '+' : ''
+  return `${prefix}${val.toFixed(1)}${unit}`
 }
-function clear(): void {
-  experiment.value = ''
-  sampleCount.value = null
-  rows.value = rows.value.map(row => ({ ...row, baseline: null, compensated: null }))
-  result.value = null
-  message.value = ''
+
+async function ensureDefaultAssessment(): Promise<void> {
+  if (props.assessment) {
+    localAssessment.value = props.assessment
+    if (props.initialRecipeId != null) {
+      selectedId.value = props.initialRecipeId
+    } else if (props.assessment.similar_recipes.length) {
+      selectedId.value = props.assessment.similar_recipes[0]!.id
+    }
+    return
+  }
+  if (!props.ingredients.length) return
+  loading.value = true
+  error.value = ''
+  try {
+    const byId = new Set(props.ingredients.map(i => i.id))
+    const defaultParts =
+      byId.has('salmon') && byId.has('kale') && byId.has('quinoa')
+        ? [
+            { id: 'salmon', grams: 125 },
+            { id: 'kale', grams: 95 },
+            { id: 'quinoa', grams: 165 },
+            ...(byId.has('oil') ? [{ id: 'oil', grams: 6 }] : []),
+          ]
+        : props.ingredients.slice(0, 3).map(i => ({ id: i.id, grams: 130 }))
+    const targets: Record<NutrientKey, number> = {
+      energy_kcal: 550, protein_g: 35, fat_g: 22, carbs_g: 46, fiber_g: 8, sodium_mg: 400,
+    }
+    const res = await api.diyAssess(
+      defaultParts,
+      1,
+      targets,
+      props.nutritionDataset,
+      defaultParts.slice(0, 2).map(p => p.id),
+      '个性化定制三文鱼羽衣甘蓝藜麦碗',
+    )
+    localAssessment.value = res
+    selectedId.value = res.similar_recipes[0]?.id ?? null
+    emit('assessed', res)
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '加载定制食谱对比数据失败'
+  } finally {
+    loading.value = false
+  }
 }
-function delta(row: Metric): string {
-  const value = Number(row.compensated) - Number(row.baseline)
-  return (value > 0 ? '+' : '') + value.toFixed(1) + ' 个百分点'
-}
+
+onMounted(() => { void ensureDefaultAssessment() })
+
+watch(() => props.assessment, next => {
+  if (next) {
+    localAssessment.value = next
+    if (!next.similar_recipes.some(r => String(r.id) === String(selectedId.value))) {
+      selectedId.value = next.similar_recipes[0]?.id ?? null
+    }
+  }
+})
+
+watch(() => props.initialRecipeId, next => {
+  if (next != null) selectedId.value = next
+})
 </script>
 
 <template>
-  <div class="content-page research-page evaluation-demo">
-    <header class="page-heading">
-      <div><p class="eyebrow">RECIPE COMPARISON</p><h1>食谱效果对比 <span class="evaluation-demo-badge">方案对照</span></h1><p>对同一批食谱，比较加入少见食材搭配建议前后的结果。</p></div>
-    </header>
-    <div class="evaluation-steps"><div><span>01</span><strong>选定同一批食谱</strong><p>两种方案使用同一批食谱</p></div><div><span>02</span><strong>填写对比结果</strong><p>输入原有方案和新方案的数据</p></div><div><span>03</span><strong>比较结果</strong><p>看看哪些方面有改善</p></div></div>
-    <section class="surface evaluation-demo-form">
-      <div class="research-section-head"><div><h2>填写对比数据</h2><p>可以先试用示例数据；真实结果请填写实际测试得到的数字。</p></div><span class="soft-badge">示例对比</span></div>
-      <div class="evaluation-demo-config">
-        <label>对比名称<input v-model="experiment" placeholder="例如：低频食材补偿对照" maxlength="60"></label>
-        <label>参与对比的食谱数量<input v-model.number="sampleCount" type="number" min="1" step="1" placeholder="例如：120"></label>
+  <div class="cmp-page">
+    <header class="cmp-header">
+      <div>
+        <p class="cmp-eyebrow">KG SIMILAR RECIPE MATCHING &amp; COMPLETE COMPARISON</p>
+        <h2>定制食谱与相似 / 相关食谱对比分析</h2>
+        <p>针对个性化定制食谱在标准库中无现成记录的特点，先通过营养知识图谱匹配相似标准食谱，选中后展示其规范食材搭配与营养元素克重配比，并输出完整的六维营养与搭配合理性对比分析结果。</p>
       </div>
-      <div class="evaluation-table-wrap"><table class="evaluation-table"><thead><tr><th>对比内容</th><th>原有方案 (%)</th><th>加入搭配建议 (%)</th></tr></thead><tbody><tr v-for="row in rows" :key="row.name"><td>{{ row.name }}</td><td><input v-model.number="row.baseline" :aria-label="row.name+'无补偿'" type="number" min="0" max="100" step="0.1" placeholder="0–100"></td><td><input v-model.number="row.compensated" :aria-label="row.name+'有补偿'" type="number" min="0" max="100" step="0.1" placeholder="0–100"></td></tr></tbody></table></div>
-      <div class="evaluation-demo-actions"><button type="button" @click="loadExample">试用示例数据</button><button class="primary" type="button" @click="generate">查看对比结果</button><button type="button" @click="clear">清空</button></div>
-      <p v-if="message" class="evaluation-demo-message" role="status">{{ message }}</p>
-    </section>
-    <section v-if="result" class="surface">
-      <div class="research-section-head"><div><h2>{{ resultName }}</h2><p>同一批食谱 {{ resultCount }} 条 · 根据页面输入生成</p></div><span class="soft-badge">页面预览</span></div>
-      <div class="evaluation-result-grid"><article v-for="row in result" :key="row.name" class="evaluation-result-card"><div class="evaluation-result-head"><strong>{{ row.name }}</strong><span :class="{ positive: Number(row.compensated) > Number(row.baseline) }">{{ delta(row) }}</span></div><div class="evaluation-bars"><div><small>原有方案</small><span class="evaluation-track"><i :style="{width: row.baseline + '%'}"></i></span><b>{{ row.baseline }}%</b></div><div><small>加入搭配建议</small><span class="evaluation-track after"><i :style="{width: row.compensated + '%'}"></i></span><b>{{ row.compensated }}%</b></div></div></article></div>
-      <p class="research-empty">这里展示的是手工填写的数据。要判断推荐效果，需要用同一批真实食谱测试两种方案。</p>
-    </section>
-    <section class="surface"><div class="research-section-head"><h2>查看推荐依据</h2></div><div class="evaluation-case"><div><strong>原食谱搭配</strong><p>查看原始食谱里确实出现过的搭配。</p></div><div><strong>新的搭配建议</strong><p>查看建议参考了哪些相似食材和食谱。</p></div><div><strong>对比食谱结果</strong><p>比较推荐是否更合适、营养目标是否达成。</p></div></div></section>
+      <button type="button" class="cmp-ghost-btn" @click="emit('back-to-calc')">← 返回修改定制食谱</button>
+    </header>
+
+    <p v-if="error" class="cmp-error" role="alert">{{ error }}</p>
+    <div v-if="loading" class="cmp-loading">正在通过营养知识图谱匹配相似标准食谱并生成完整对比分析…</div>
+
+    <template v-else-if="activeAssessment">
+      <!-- 01 当前定制食谱 + 营养知识图谱匹配相似食谱选择卡片 -->
+      <section class="cmp-card">
+        <div class="cmp-card-head">
+          <div class="cmp-title-row">
+            <span class="cmp-step">01</span>
+            <div>
+              <h3>营养知识图谱匹配相似 / 相关标准食谱（点击卡片切换对比对象）</h3>
+              <p>当前待对比定制食谱：<strong>{{ activeAssessment.recipe_name }}</strong>（{{ activeAssessment.parts.map(p => `${p.name} ${fmt(p.grams)}g`).join(' ＋ ') }}）</p>
+            </div>
+          </div>
+          <span class="cmp-badge">已匹配 {{ similarRecipes.length }} 道相似规范食谱</span>
+        </div>
+
+        <div v-if="similarRecipes.length" class="cmp-sim-grid">
+          <button
+            v-for="(item, idx) in similarRecipes"
+            :key="String(item.id)"
+            type="button"
+            class="cmp-sim-card"
+            :class="{ active: selectedSimilar && String(selectedSimilar.id) === String(item.id) }"
+            @click="selectedId = item.id"
+          >
+            <span class="cmp-sim-top">
+              <strong>Top {{ idx + 1 }} · {{ item.name }}</strong>
+              <em>相似度 {{ (item.similarity * 100).toFixed(1) }}%</em>
+            </span>
+            <span class="cmp-sim-meta">
+              食材重合 {{ item.overlap }}/{{ item.ingredient_count }} · 图谱关联 {{ (item.kg_similarity * 100).toFixed(0) }}% · 营养相似 {{ (item.nutrition_similarity * 100).toFixed(0) }}%
+            </span>
+            <small>{{ item.match_reasons[0] || '营养知识图谱多维匹配' }}</small>
+          </button>
+        </div>
+        <p v-else class="cmp-empty">当前食谱库暂无可对比的标准食谱，请先在营养数据管理中导入食谱表。</p>
+      </section>
+
+      <!-- 02 选中相似食谱的规范食材搭配与营养元素克重配比 -->
+      <template v-if="selectedSimilar">
+        <section class="cmp-card">
+          <div class="cmp-card-head">
+            <div class="cmp-title-row">
+              <span class="cmp-step">02</span>
+              <div>
+                <h3>已选相似标准食谱「{{ selectedSimilar.name }}」：规范食材搭配与营养元素克重配比</h3>
+                <p>{{ selectedSimilar.match_reasons.join(' ｜ ') }}</p>
+              </div>
+            </div>
+            <span class="cmp-badge">单份规范配比</span>
+          </div>
+
+          <div class="cmp-std-grid">
+            <div class="cmp-std-box">
+              <h4>规范食材搭配与克重配比</h4>
+              <table class="cmp-table">
+                <thead>
+                  <tr>
+                    <th>规范食材</th>
+                    <th>食材类别</th>
+                    <th>规范克重 (g)</th>
+                    <th>重量占比</th>
+                    <th>与定制食谱关系</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="ing in selectedSimilar.standard_ingredients" :key="ing.id">
+                    <td><strong>{{ ing.name }}</strong></td>
+                    <td>{{ ing.category }}</td>
+                    <td><strong>{{ fmt(ing.grams) }} g</strong></td>
+                    <td>{{ ing.share_pct }}%</td>
+                    <td>
+                      <span :class="ing.is_shared ? 'cmp-pill-ok' : 'cmp-pill-ref'">
+                        {{ ing.is_shared ? '共同核心食材' : '标准规范推荐' }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="cmp-std-box">
+              <h4>规范营养元素克重配比（每份）</h4>
+              <div class="cmp-std-nutri-grid">
+                <article v-for="diff in selectedSimilar.comparison.nutrient_diffs" :key="diff.key">
+                  <small>{{ summary.nutrients[diff.key] }}</small>
+                  <strong>{{ fmt(diff.standard_val) }}</strong>
+                </article>
+              </div>
+              <div class="cmp-macro-bar-wrap">
+                <div class="cmp-macro-labels">
+                  <span>蛋白质供能 {{ selectedSimilar.standard_macro_ratio.protein_pct }}%</span>
+                  <span>脂肪供能 {{ selectedSimilar.standard_macro_ratio.fat_pct }}%</span>
+                  <span>碳水供能 {{ selectedSimilar.standard_macro_ratio.carbs_pct }}%</span>
+                </div>
+                <div class="cmp-macro-track">
+                  <i class="p" :style="{ width: selectedSimilar.standard_macro_ratio.protein_pct + '%' }"></i>
+                  <i class="f" :style="{ width: selectedSimilar.standard_macro_ratio.fat_pct + '%' }"></i>
+                  <i class="c" :style="{ width: selectedSimilar.standard_macro_ratio.carbs_pct + '%' }"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 03 完整对比分析结果（双维评分 + 六维完整对照表与进度条 + 差异与建议） -->
+        <section class="cmp-card cmp-complete-section">
+          <div class="cmp-card-head">
+            <div class="cmp-title-row">
+              <span class="cmp-step">03</span>
+              <div>
+                <h3>完整对比分析结果：{{ activeAssessment.recipe_name }} vs {{ selectedSimilar.name }}</h3>
+                <p>从搭配支持分、营养目标达成度、六维营养元素克重及食材结构四个层面给出完整定量对照与调整建议。</p>
+              </div>
+            </div>
+            <span class="cmp-badge ok">完整定量对比报告</span>
+          </div>
+
+          <!-- A. 四维核心指标对照卡 -->
+          <div class="cmp-kpi-grid">
+            <article class="cmp-kpi-card">
+              <small>【支持分】搭配合理性</small>
+              <div class="cmp-kpi-vals">
+                <span>定制 <b>{{ fmt(activeAssessment.evidence.support_score) }}</b></span>
+                <em>vs</em>
+                <span>标准 <b>{{ fmt(selectedSimilar.standard_support_score) }}</b></span>
+              </div>
+              <span class="cmp-kpi-diff" :class="(activeAssessment.evidence.support_score ?? 0) >= selectedSimilar.standard_support_score ? 'pos' : 'neg'">
+                差值 {{ signedDelta((activeAssessment.evidence.support_score ?? 0) - selectedSimilar.standard_support_score, ' 分') }}
+              </span>
+            </article>
+
+            <article class="cmp-kpi-card">
+              <small>【营养目标达成度分数】</small>
+              <div class="cmp-kpi-vals">
+                <span>定制 <b>{{ fmt(activeAssessment.nutrition_score) }}</b></span>
+                <em>vs</em>
+                <span>标准 <b>{{ fmt(selectedSimilar.standard_nutrition_score) }}</b></span>
+              </div>
+              <span class="cmp-kpi-diff" :class="activeAssessment.nutrition_score >= selectedSimilar.standard_nutrition_score ? 'pos' : 'neg'">
+                差值 {{ signedDelta(activeAssessment.nutrition_score - selectedSimilar.standard_nutrition_score, ' 分') }}
+              </span>
+            </article>
+
+            <article class="cmp-kpi-card">
+              <small>六项营养达标项数</small>
+              <div class="cmp-kpi-vals">
+                <span>定制 <b>{{ customPassedCount }} / 6</b></span>
+                <em>vs</em>
+                <span>标准 <b>{{ selectedSimilar.standard_passed_count }} / 6</b></span>
+              </div>
+              <span class="cmp-kpi-diff pos">
+                {{ customPassedCount >= selectedSimilar.standard_passed_count ? '定制达标项数占优或持平' : '标准食谱达标项数更多' }}
+              </span>
+            </article>
+
+            <article class="cmp-kpi-card">
+              <small>综合图谱相似度与结构</small>
+              <div class="cmp-kpi-vals">
+                <span>相似度 <b>{{ (selectedSimilar.similarity * 100).toFixed(1) }}%</b></span>
+              </div>
+              <span class="cmp-kpi-diff pos">
+                共享 {{ selectedSimilar.shared_ingredients.length }} 种核心食材 · 相克警示 {{ activeAssessment.compatibility.conflict_count }} 组
+              </span>
+            </article>
+          </div>
+
+          <!-- B. 六维营养元素完整对照表与可视化进度条 -->
+          <div class="cmp-table-wrap">
+            <table class="cmp-table cmp-diff-table">
+              <thead>
+                <tr>
+                  <th>营养维度</th>
+                  <th>营养目标</th>
+                  <th>我的定制食谱</th>
+                  <th>相似标准食谱（{{ selectedSimilar.name }}）</th>
+                  <th>直观对比条（蓝：定制 / 灰蓝：标准）</th>
+                  <th>差值 Δ（相对变化）</th>
+                  <th>达标状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in selectedSimilar.comparison.nutrient_diffs" :key="row.key">
+                  <td><strong>{{ summary.nutrients[row.key] }}</strong></td>
+                  <td>{{ fmt(row.target_val) }}</td>
+                  <td><strong class="cmp-val-custom">{{ fmt(row.custom_val) }}</strong></td>
+                  <td>{{ fmt(row.standard_val) }}</td>
+                  <td class="cmp-bar-cell">
+                    <div class="cmp-dual-bars">
+                      <span class="cmp-track"><i class="custom" :style="{ width: barWidth(row.custom_val, row.standard_val, row.target_val) }"></i></span>
+                      <span class="cmp-track"><i class="std" :style="{ width: barWidth(row.standard_val, row.custom_val, row.target_val) }"></i></span>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="cmp-delta-pill" :class="Math.abs(row.pct_diff) <= 10 ? 'close' : (row.delta > 0 ? 'up' : 'down')">
+                      {{ signedDelta(row.delta) }}（{{ row.pct_diff > 0 ? '+' : '' }}{{ row.pct_diff }}%）
+                    </span>
+                  </td>
+                  <td>
+                    <span :class="row.custom_passed ? 'cmp-pill-ok' : 'cmp-pill-warn'">定制{{ row.custom_passed ? '达标' : '未达标' }}</span>
+                    <span :class="row.standard_passed ? 'cmp-pill-ref' : 'cmp-pill-muted'">标准{{ row.standard_passed ? '达标' : '未达标' }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- C. 食材结构差异与完整调整建议 -->
+          <div class="cmp-bottom-grid">
+            <div class="cmp-diff-box">
+              <h4>食材结构差异对照</h4>
+              <div class="cmp-ing-groups">
+                <div>
+                  <span>共同核心食材（{{ selectedSimilar.shared_ingredients.length }} 种）</span>
+                  <p>{{ selectedSimilar.shared_ingredients.join('、') || '无直接重名（由图谱同类食材映射）' }}</p>
+                </div>
+                <div>
+                  <span>定制食谱独有食材（{{ selectedSimilar.comparison.custom_only_ingredients.length }} 种）</span>
+                  <p>{{ selectedSimilar.comparison.custom_only_ingredients.join('、') || '无' }}</p>
+                </div>
+                <div>
+                  <span>相似标准食谱规范补充（{{ selectedSimilar.comparison.standard_only_ingredients.length }} 种）</span>
+                  <p>{{ selectedSimilar.comparison.standard_only_ingredients.join('、') || '无' }}</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="cmp-diff-box">
+              <h4>对比结论与克重优化建议</h4>
+              <ul class="cmp-sugg-list">
+                <li v-for="(tip, idx) in selectedSimilar.comparison.suggestions" :key="idx">{{ tip }}</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </template>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.evaluation-demo-badge{display:inline-flex;vertical-align:middle;font-size:12px;font-weight:700;color:#087d68;background:#e6f5ed;border:1px solid #a4d5bd;border-radius:999px;padding:5px 11px}
-.evaluation-demo-config{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin:20px 0}
-.evaluation-demo-config label{display:grid;gap:8px;color:#2d5448;font-weight:650}
-.evaluation-demo-config input,.evaluation-table input{width:100%;min-height:42px;border:1px solid #cddfd6;border-radius:10px;padding:9px 12px;background:#fff;color:#183e33;font:inherit}
-.evaluation-table input{max-width:160px}
-.evaluation-demo-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
-.evaluation-demo-actions button{border:1px solid #c7ddd1;border-radius:10px;padding:10px 16px;background:#fff;color:#165d4c;font:inherit;font-weight:650;cursor:pointer;white-space:nowrap}
-.evaluation-demo-actions button.primary{background:#087d68;border-color:#087d68;color:#fff}
-.evaluation-demo-actions button:hover{filter:brightness(.96)}
-.evaluation-demo-message{margin:14px 0 0;color:#426a5c}
-.evaluation-result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:20px 0}.evaluation-result-card{padding:18px;border:1px solid #e0ece4;border-radius:14px;background:#fcfefc}.evaluation-result-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}.evaluation-result-head strong{color:#204b3a}.evaluation-result-head span{font-size:12px;color:#7a897d;white-space:nowrap}.evaluation-result-head span.positive{color:#087d68;font-weight:700}.evaluation-bars{display:grid;gap:11px}.evaluation-bars>div{display:grid;grid-template-columns:88px minmax(0,1fr) 47px;gap:10px;align-items:center}.evaluation-bars small{color:#687f70}.evaluation-bars b{font-size:12px;text-align:right;color:#315646}.evaluation-track{height:9px;border-radius:99px;background:#e7eee9;overflow:hidden}.evaluation-track i{display:block;height:100%;border-radius:99px;background:#a8bdad}.evaluation-track.after i{background:#178e70}@media(max-width:760px){.evaluation-result-grid,.evaluation-demo-config{grid-template-columns:1fr}}
+.cmp-page{display:grid;gap:16px}
+.cmp-header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.cmp-eyebrow{margin:0;font-size:11px;font-weight:800;letter-spacing:.15em;color:#1688c0}
+.cmp-header h2{margin:6px 0;font-size:26px;color:#0f2a3d}
+.cmp-header p{margin:0;color:#1f2937;font-size:13.5px;line-height:1.6;max-width:820px}
+.cmp-ghost-btn{border:1px solid #c5deee;border-radius:9px;background:#fff;color:#0f5d87;padding:8px 14px;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.cmp-ghost-btn:hover{background:#eef7fc}
+.cmp-error{margin:0;padding:10px 14px;border-radius:10px;background:#fdeeee;color:#a53030;border:1px solid #f4c7c7;font-size:13px}
+.cmp-loading{padding:36px;text-align:center;color:#1f2937;background:#fff;border:1px solid #dde9f1;border-radius:16px}
+.cmp-card{background:#fff;border:1px solid #dde9f1;border-radius:16px;padding:18px 20px;box-shadow:0 8px 24px rgba(16,45,66,.05);display:grid;gap:14px}
+.cmp-card-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.cmp-title-row{display:flex;align-items:flex-start;gap:11px}
+.cmp-step{width:28px;height:28px;border-radius:8px;background:#e5f3fb;color:#1688c0;font-weight:800;font-size:12px;display:grid;place-items:center;flex:none;margin-top:2px}
+.cmp-card-head h3{margin:0;font-size:16px;color:#0f2a3d}
+.cmp-card-head p{margin:3px 0 0;font-size:12.5px;color:#1f2937}
+.cmp-badge{padding:4px 11px;border-radius:999px;background:#e6f4fc;color:#0f5d87;font-size:12px;font-weight:700;white-space:nowrap}
+.cmp-badge.ok{background:#1688c0;color:#fff}
+.cmp-sim-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cmp-sim-card{display:grid;gap:5px;text-align:left;padding:12px 13px;border-radius:12px;border:1.5px solid #d5e6f1;background:#fff;cursor:pointer;transition:all .14s;align-content:start}
+.cmp-sim-card:hover{border-color:#7bc0e3;background:#f7fcff}
+.cmp-sim-card.active{border-color:#1688c0;background:#eaf5fb;box-shadow:0 4px 12px rgba(22,136,192,.14)}
+.cmp-sim-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.cmp-sim-top strong{font-size:13.5px;color:#000}
+.cmp-sim-top em{font-style:normal;padding:2px 8px;border-radius:999px;background:#e3f3fc;color:#0f5d87;font-size:11px;font-weight:700;white-space:nowrap}
+.cmp-sim-card.active .cmp-sim-top em{background:#1688c0;color:#fff}
+.cmp-sim-meta{font-size:12px;color:#1688c0;font-weight:700}
+.cmp-sim-card small{font-size:11.5px;color:#1f2937;line-height:1.45}
+.cmp-std-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;align-items:start}
+.cmp-std-box{border:1px solid #dfecf4;border-radius:12px;padding:13px 14px;background:#f9fcfe;display:grid;gap:10px}
+.cmp-std-box h4{margin:0;font-size:13.5px;color:#0f2a3d}
+.cmp-table-wrap{overflow-x:auto;border:1px solid #e1edf4;border-radius:12px}
+.cmp-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.cmp-table th{background:#f2f8fc;color:#0f2a3d;font-weight:700;text-align:left;padding:9px 10px;border-bottom:1px solid #dfecf4;white-space:nowrap}
+.cmp-table td{padding:9px 10px;border-bottom:1px solid #eef4f8;color:#111827;vertical-align:middle}
+.cmp-table tr:last-child td{border-bottom:0}
+.cmp-std-nutri-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cmp-std-nutri-grid article{background:#fff;border:1px solid #dce9f2;border-radius:10px;padding:9px 10px;display:grid;gap:2px}
+.cmp-std-nutri-grid small{font-size:11px;color:#1f2937;font-weight:700}
+.cmp-std-nutri-grid strong{font-size:16px;color:#000}
+.cmp-macro-bar-wrap{display:grid;gap:6px;padding-top:4px}
+.cmp-macro-labels{display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;color:#1f2937;flex-wrap:wrap;gap:6px}
+.cmp-macro-track{height:10px;border-radius:999px;overflow:hidden;display:flex;background:#e5eef4}
+.cmp-macro-track i.p{background:#1688c0}
+.cmp-macro-track i.f{background:#f59e0b}
+.cmp-macro-track i.c{background:#22a799}
+.cmp-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.cmp-kpi-card{border:1px solid #d7e8f3;border-radius:12px;padding:12px 13px;background:#f8fcff;display:grid;gap:6px}
+.cmp-kpi-card small{font-size:11.5px;font-weight:700;color:#1f2937}
+.cmp-kpi-vals{display:flex;align-items:baseline;gap:8px;font-size:13px;color:#111827;flex-wrap:wrap}
+.cmp-kpi-vals b{font-size:19px;color:#000}
+.cmp-kpi-vals em{font-style:normal;font-size:11px;color:#4b5563;font-weight:700}
+.cmp-kpi-diff{font-size:11.5px;font-weight:700}
+.cmp-kpi-diff.pos{color:#0f5d87}
+.cmp-kpi-diff.neg{color:#b45309}
+.cmp-val-custom{color:#0f5d87;font-size:13.5px}
+.cmp-bar-cell{min-width:170px}
+.cmp-dual-bars{display:grid;gap:5px}
+.cmp-track{display:block;height:7px;border-radius:999px;background:#e8f1f6;overflow:hidden}
+.cmp-track i{display:block;height:100%;border-radius:999px}
+.cmp-track i.custom{background:#1688c0}
+.cmp-track i.std{background:#7ea8bf}
+.cmp-delta-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.cmp-delta-pill.close{background:#e3f4fc;color:#0f5d87}
+.cmp-delta-pill.up{background:#fef3c7;color:#92400e}
+.cmp-delta-pill.down{background:#eef2f7;color:#1f2937}
+.cmp-pill-ok,.cmp-pill-warn,.cmp-pill-ref,.cmp-pill-muted{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;margin-right:4px;white-space:nowrap}
+.cmp-pill-ok{background:#dff2fc;color:#0f5d87}
+.cmp-pill-warn{background:#fee2e2;color:#b91c1c}
+.cmp-pill-ref{background:#e9f4fa;color:#1e4e68}
+.cmp-pill-muted{background:#f1f5f9;color:#475569}
+.cmp-bottom-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cmp-diff-box{border:1px solid #dfecf4;border-radius:12px;padding:13px 15px;background:#f9fcfe;display:grid;gap:10px}
+.cmp-diff-box h4{margin:0;font-size:13.5px;color:#0f2a3d}
+.cmp-ing-groups{display:grid;gap:8px}
+.cmp-ing-groups span{display:block;font-size:11.5px;font-weight:700;color:#0f5d87}
+.cmp-ing-groups p{margin:2px 0 0;font-size:12.5px;color:#111827}
+.cmp-sugg-list{margin:0;padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:#111827;line-height:1.55}
+.cmp-empty{margin:0;font-size:13px;color:#1f2937}
+@media(max-width:1080px){.cmp-sim-grid{grid-template-columns:1fr 1fr}.cmp-std-grid,.cmp-bottom-grid{grid-template-columns:1fr}.cmp-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.cmp-sim-grid,.cmp-kpi-grid{grid-template-columns:1fr}}
 </style>
