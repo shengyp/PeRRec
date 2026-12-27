@@ -138,12 +138,12 @@ def set_section_page_start(section, start_num: int = 1):
 def configure_margins(section):
     section.page_width = Cm(21.0)
     section.page_height = Cm(29.7)
-    section.top_margin = Cm(2.3)
-    section.bottom_margin = Cm(2.2)
+    section.top_margin = Cm(2.0)
+    section.bottom_margin = Cm(2.0)
     section.left_margin = Cm(2.0)
     section.right_margin = Cm(2.0)
-    section.header_distance = Cm(1.3)
-    section.footer_distance = Cm(1.3)
+    section.header_distance = Cm(1.1)
+    section.footer_distance = Cm(1.1)
 
 
 def add_header_border(paragraph):
@@ -164,7 +164,7 @@ class FigureCounter:
         return self.n
 
 
-def add_figure(doc, counter: FigureCounter, img_name: str, caption: str, width_cm: float = 16.4):
+def add_figure(doc, counter: FigureCounter, img_name: str, caption: str, width_cm: float = 15.8):
     fig_num = counter.next()
     img_path = IMG_DIR / img_name
     if not img_path.exists():
@@ -173,27 +173,29 @@ def add_figure(doc, counter: FigureCounter, img_name: str, caption: str, width_c
     p_img = doc.add_paragraph()
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_img.paragraph_format.space_before = Pt(3)
-    p_img.paragraph_format.space_after = Pt(3)
+    p_img.paragraph_format.space_after = Pt(2)
     p_img.paragraph_format.keep_with_next = True
     run_img = p_img.add_run()
     run_img.add_picture(str(img_path), width=Cm(width_cm))
 
     p_cap = doc.add_paragraph()
     p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_cap.paragraph_format.space_before = Pt(2)
-    p_cap.paragraph_format.space_after = Pt(9)
+    p_cap.paragraph_format.space_before = Pt(1)
+    p_cap.paragraph_format.space_after = Pt(7)
     p_cap.paragraph_format.line_spacing = 1.2
     r_cap = p_cap.add_run(f"图 {fig_num}  {caption}")
     set_run_font(r_cap, FONT_BODY, 10.5, bold=False, color=COLOR_INK)
     return fig_num
 
 
-def add_step(doc, counter: FigureCounter, text_template: str, img_name: str, caption: str, width_cm: float = 16.4):
+def add_step(doc, counter: FigureCounter, text_template: str, img_name: str, caption: str, width_cm: float = 15.8):
     next_num = counter.n + 1
     body_text = text_template.format(fig=next_num)
     p = add_body_p(doc, body_text, indent=True, space_after=4.0)
-    p.paragraph_format.line_spacing = 1.5
-    p.paragraph_format.keep_with_next = True
+    p.paragraph_format.line_spacing = 1.45
+    # Do NOT force keep_with_next on prose paragraphs: letting prose flow below the previous
+    # figure prevents Word from leaving half-page blank gaps before large screenshots.
+    p.paragraph_format.keep_with_next = False
     add_figure(doc, counter, img_name, caption, width_cm=width_cm)
 
 
@@ -268,7 +270,7 @@ def build_manual():
     )
 
     # ==================== 二、系统主要功能 ====================
-    add_h1(doc, "二、系统主要功能", page_break_before=True)
+    add_h1(doc, "二、系统主要功能", page_break_before=False)
     add_h2(doc, "2.1 系统功能模块结构")
     add_body_p(
         doc,
@@ -305,7 +307,7 @@ def build_manual():
     )
 
     # ==================== 三、系统功能界面与操作 ====================
-    add_h1(doc, "三、系统功能界面与操作", page_break_before=True)
+    add_h1(doc, "三、系统功能界面与操作", page_break_before=False)
 
     # ---------- 3.1 系统登录 ----------
     add_h2(doc, "3.1 系统登录", page_break_before=False)
@@ -318,7 +320,7 @@ def build_manual():
     )
 
     # ---------- 3.2 营养大模型中心 (6 张图) ----------
-    add_h2(doc, "3.2 营养大模型中心", page_break_before=True)
+    add_h2(doc, "3.2 营养大模型中心", page_break_before=False)
     add_step(
         doc,
         counter,
@@ -363,7 +365,7 @@ def build_manual():
     )
 
     # ---------- 3.3 营养食谱知识管理 (8 张图) ----------
-    add_h2(doc, "3.3 营养食谱知识管理", page_break_before=True)
+    add_h2(doc, "3.3 营养食谱知识管理", page_break_before=False)
     add_step(
         doc,
         counter,
@@ -410,7 +412,7 @@ def build_manual():
         doc,
         counter,
         "切换到二级导航“营养数据管理”后，顶部汇总当前食谱总数、标准食材总数、小众食材数与 13 列多列解析维度（图 {fig}）。在“01 营养食谱表多列解析与导入”区域上传多列营养食谱 CSV 文件（例如“营养食谱多列表.csv”）后，系统自动识别中/英文表头并拆解出食谱编号、食谱名称、份数、食材名称、食材类别、克重及能量、蛋白质、脂肪、碳水、膳食纤维、钠等 13 个字段，即时展示表头标签与明细行预览，核对无误后点击“解析多列数据并导入列表”写入营养计算库。",
-        "m2_05_nutrition_data.png",
+        "m2_05_nutrition_overview.png",
         "营养数据管理与营养食谱表多列数据解析预览",
     )
     add_step(
@@ -436,7 +438,7 @@ def build_manual():
     )
 
     # ---------- 3.4 个性化营养食谱推荐 (7 张图：食材搭配预测任务表 + 个性化食谱推荐 4 步流程与批量导出) ----------
-    add_h2(doc, "3.4 个性化营养食谱推荐", page_break_before=True)
+    add_h2(doc, "3.4 个性化营养食谱推荐", page_break_before=False)
     add_step(
         doc,
         counter,
@@ -488,7 +490,7 @@ def build_manual():
     )
 
     # ---------- 3.5 个性化营养食谱定制 (6 张图：子功能 1 定制食谱营养计算 + 子功能 2 相似食谱对比分析) ----------
-    add_h2(doc, "3.5 个性化营养食谱定制", page_break_before=True)
+    add_h2(doc, "3.5 个性化营养食谱定制", page_break_before=False)
     add_step(
         doc,
         counter,
@@ -533,7 +535,7 @@ def build_manual():
     )
 
     # ---------- 3.6 个性化营养食谱问答 (6 张图，默认 DeepSeek + 4 张真机模型多维度实测图) ----------
-    add_h2(doc, "3.6 个性化营养食谱问答", page_break_before=True)
+    add_h2(doc, "3.6 个性化营养食谱问答", page_break_before=False)
     add_step(
         doc,
         counter,
