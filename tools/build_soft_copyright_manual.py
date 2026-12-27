@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import shutil
+import struct
 import sys
 import time
 
@@ -55,14 +56,14 @@ def set_paragraph_style(p, size_pt=12.0, line_spacing=1.6, space_before=3, space
         pf.first_line_indent = Pt(size_pt * first_line_chars)
 
 
-def add_body_p(doc, text: str, bold_prefix: str | None = None, indent: bool = True, space_after: float = 7.0):
+def add_body_p(doc, text: str, bold_prefix: str | None = None, indent: bool = True, space_after: float = 5.0):
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     set_paragraph_style(
         p,
         size_pt=12.0,
-        line_spacing=1.65,
-        space_before=2,
+        line_spacing=1.42,
+        space_before=1.5,
         space_after=space_after,
         first_line_chars=2.0 if indent else 0.0,
     )
@@ -138,12 +139,12 @@ def set_section_page_start(section, start_num: int = 1):
 def configure_margins(section):
     section.page_width = Cm(21.0)
     section.page_height = Cm(29.7)
-    section.top_margin = Cm(2.0)
-    section.bottom_margin = Cm(2.0)
+    section.top_margin = Cm(1.8)
+    section.bottom_margin = Cm(1.8)
     section.left_margin = Cm(2.0)
     section.right_margin = Cm(2.0)
-    section.header_distance = Cm(1.1)
-    section.footer_distance = Cm(1.1)
+    section.header_distance = Cm(1.0)
+    section.footer_distance = Cm(1.0)
 
 
 def add_header_border(paragraph):
@@ -164,39 +165,48 @@ class FigureCounter:
         return self.n
 
 
-def add_figure(doc, counter: FigureCounter, img_name: str, caption: str, width_cm: float = 15.8):
+def _png_size(path: Path) -> tuple[int, int]:
+    header = path.read_bytes()[:24]
+    if header[:8] == b"\x89PNG\r\n\x1a\n":
+        return struct.unpack(">II", header[16:24])
+    return (1440, 900)
+
+
+def add_figure(doc, counter: FigureCounter, img_name: str, caption: str, width_cm: float = 15.0, max_height_cm: float = 8.15):
     fig_num = counter.next()
     img_path = IMG_DIR / img_name
     if not img_path.exists():
         raise FileNotFoundError(f"Missing image: {img_path}")
 
+    pw, ph = _png_size(img_path)
+    aspect = pw / max(1, ph)
+    fit_width = min(width_cm, max_height_cm * aspect)
+
     p_img = doc.add_paragraph()
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_img.paragraph_format.space_before = Pt(3)
+    p_img.paragraph_format.space_before = Pt(2)
     p_img.paragraph_format.space_after = Pt(2)
     p_img.paragraph_format.keep_with_next = True
     run_img = p_img.add_run()
-    run_img.add_picture(str(img_path), width=Cm(width_cm))
+    run_img.add_picture(str(img_path), width=Cm(fit_width))
 
     p_cap = doc.add_paragraph()
     p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_cap.paragraph_format.space_before = Pt(1)
-    p_cap.paragraph_format.space_after = Pt(7)
-    p_cap.paragraph_format.line_spacing = 1.2
+    p_cap.paragraph_format.space_after = Pt(5)
+    p_cap.paragraph_format.line_spacing = 1.15
     r_cap = p_cap.add_run(f"图 {fig_num}  {caption}")
     set_run_font(r_cap, FONT_BODY, 10.5, bold=False, color=COLOR_INK)
     return fig_num
 
 
-def add_step(doc, counter: FigureCounter, text_template: str, img_name: str, caption: str, width_cm: float = 15.8):
+def add_step(doc, counter: FigureCounter, text_template: str, img_name: str, caption: str, width_cm: float = 15.0, max_height_cm: float = 8.15):
     next_num = counter.n + 1
     body_text = text_template.format(fig=next_num)
-    p = add_body_p(doc, body_text, indent=True, space_after=4.0)
-    p.paragraph_format.line_spacing = 1.45
-    # Do NOT force keep_with_next on prose paragraphs: letting prose flow below the previous
-    # figure prevents Word from leaving half-page blank gaps before large screenshots.
+    p = add_body_p(doc, body_text, indent=True, space_after=2.5)
+    p.paragraph_format.line_spacing = 1.35
     p.paragraph_format.keep_with_next = False
-    add_figure(doc, counter, img_name, caption, width_cm=width_cm)
+    add_figure(doc, counter, img_name, caption, width_cm=width_cm, max_height_cm=max_height_cm)
 
 
 def build_manual():
