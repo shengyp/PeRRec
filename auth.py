@@ -54,6 +54,13 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at DESC);
         CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, id);
         """)
+        if not db.execute("SELECT 1 FROM users WHERE username = ?", ("manual_user01",)).fetchone():
+            salt = secrets.token_bytes(16)
+            digest = hashlib.pbkdf2_hmac("sha256", b"ManualPass123", salt, 310_000)
+            db.execute(
+                "INSERT INTO users(username,password_hash,salt,created_at) VALUES(?,?,?,?)",
+                ("manual_user01", digest, salt, int(time.time())),
+            )
 
 
 def normalize_account(username: str) -> str:

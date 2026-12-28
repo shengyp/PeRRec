@@ -33,6 +33,13 @@ python app.py
 
 启动后浏览器访问 `http://127.0.0.1:8765`，注册或登录即可使用。开发联调时可另开终端运行 `cd frontend; npm run dev`（端口 `5173`，`/api` 代理至 `8765`）。
 
+### 默认测试账号
+
+首次启动服务时会自动初始化一个测试账号（也可在登录页点击“注册”新建账号）：
+
+- 账号：`manual_user01`
+- 密码：`ManualPass123`
+
 ### 接入本机开源大模型（可选）
 
 后端调用本地模型默认请求 `http://127.0.0.1:11434/api/chat`（可通过环境变量 `NUTRI_OLLAMA_URL` 修改），兼容 Ollama 服务。仓库也提供了基于 PyTorch / Transformers / PEFT 的轻量本地推理脚本 `tools/local_llm_server.py`：
