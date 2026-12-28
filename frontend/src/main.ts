@@ -20,6 +20,7 @@ import './link-prediction.css'
 import './diy-confidence.css'
 import './material-theme.css'
 import './login.css'
+import './warm-neutral-theme.css'
 
 const vuetify = createVuetify({
   components: { VAlert, VApp, VAutocomplete, VBtn, VCard, VChip, VIcon, VSelect },
@@ -31,12 +32,12 @@ const vuetify = createVuetify({
       nutri: {
         dark: false,
         colors: {
-          primary: '#1688C0',
-          secondary: '#587B91',
+          primary: '#141413',
+          secondary: '#71685F',
           surface: '#FFFFFF',
-          background: '#F3F8FB',
+          background: '#F3F0EE',
           error: '#B74139',
-          info: '#2AA9C6',
+          info: '#71685F',
         },
       },
     },

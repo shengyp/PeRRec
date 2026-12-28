@@ -1,0 +1,39 @@
+/* Warm neutral palette inspired by dh.cckb.cn. Keep semantic status and chart colors. */
+:root {
+  --theme-canvas: #f3f0ee;
+  --theme-surface: #ffffff;
+  --theme-ink: #141413;
+  --theme-muted: #71685f;
+  --theme-border: #e8e2dc;
+  --portal-ink: var(--theme-ink);
+  --portal-green: var(--theme-ink);
+  --portal-muted: var(--theme-muted);
+}
+html, body, #app, .v-application, .portal-layout, .login-page {
+  background: var(--theme-canvas) !important;
+  color: var(--theme-ink);
+}
+.portal-header, .login-shell, .login-brand, .login-form-panel {
+  background: var(--theme-surface);
+}
+.portal-nav button.active, .portal-nav .v-btn.active {
+  background: #eeebe8 !important;
+  color: var(--theme-ink) !important;
+}
+.portal-brand-mark, .portal-account-avatar {
+  background: #e8e2dc !important;
+  color: var(--theme-ink) !important;
+}
+.login-intro {
+  background: linear-gradient(145deg, #e8e2dc, #faf9f7 70%, #f3f0ee);
+}
+.login-submit, .primary {
+  background: var(--theme-ink);
+  color: #fff;
+}
+.login-submit:hover:not(:disabled), .primary:hover:not(:disabled) { background: #34302c; }
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid #71685f;
+  outline-offset: 3px;
+}
+::selection { background: #d4cbc1; color: #141413; }
