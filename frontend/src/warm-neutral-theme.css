@@ -1,11 +1,11 @@
-/* Soft ivory and sage palette with forest-green actions, inspired by RecipeDB. Keep semantic status and chart colors. */
+/* Soft blush and milk-white palette with dusty-rose actions. Keep semantic status and chart colors. */
 :root {
-  --theme-canvas: #f8f8f0;
+  --theme-canvas: #fcf5f7;
   --theme-surface: #ffffff;
-  --theme-ink: #27473b;
-  --theme-primary: #245c48;
-  --theme-muted: #66786a;
-  --theme-border: #dce5d7;
+  --theme-ink: #513440;
+  --theme-primary: #a0446b;
+  --theme-muted: #806572;
+  --theme-border: #efdee5;
   --portal-ink: var(--theme-ink);
   --portal-green: var(--theme-ink);
   --portal-muted: var(--theme-muted);
@@ -18,26 +18,26 @@ html, body, #app, .v-application, .portal-layout, .login-page {
   background: var(--theme-surface);
 }
 .portal-nav button.active, .portal-nav .v-btn.active {
-  background: #e8f0e1 !important;
+  background: #f6e5ed !important;
   color: var(--theme-ink) !important;
 }
 .portal-brand-mark, .portal-account-avatar {
-  background: #dce5d7 !important;
+  background: #efdee5 !important;
   color: var(--theme-ink) !important;
 }
 .login-intro {
-  background: linear-gradient(145deg, #dce5d7, #fbfcf7 70%, #f8f8f0);
+  background: linear-gradient(145deg, #efdee5, #fffafb 70%, #fcf5f7);
 }
 .login-submit, .primary {
   background: var(--theme-primary);
   color: #fff;
 }
-.login-submit:hover:not(:disabled), .primary:hover:not(:disabled) { background: #174936; }
+.login-submit:hover:not(:disabled), .primary:hover:not(:disabled) { background: #833453; }
 button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
-  outline: 2px solid #66786a;
+  outline: 2px solid #806572;
   outline-offset: 3px;
 }
-::selection { background: #b7cbb4; color: #27473b; }
+::selection { background: #d8b3c3; color: #513440; }
 
 /* Soft user bubbles keep long conversations light and readable. */
-.chat-message-row.user .chat-message-content { background: #e8f0e1; border-color: #dce5d7; color: #27473b; }
+.chat-message-row.user .chat-message-content { background: #f6e5ed; border-color: #efdee5; color: #513440; }

@@ -32,12 +32,12 @@ const vuetify = createVuetify({
       nutri: {
         dark: false,
         colors: {
-          primary: '#245c48',
-          secondary: '#66786a',
+          primary: '#a0446b',
+          secondary: '#806572',
           surface: '#FFFFFF',
-          background: '#f8f8f0',
+          background: '#fcf5f7',
           error: '#B74139',
-          info: '#66786a',
+          info: '#806572',
         },
       },
     },
