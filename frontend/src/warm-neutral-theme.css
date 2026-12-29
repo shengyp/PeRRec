@@ -1,10 +1,11 @@
-/* Warm neutral palette inspired by dh.cckb.cn. Keep semantic status and chart colors. */
+/* Soft cream, apricot and terracotta palette. Keep semantic status and chart colors. */
 :root {
-  --theme-canvas: #f3f0ee;
+  --theme-canvas: #fbf5ed;
   --theme-surface: #ffffff;
-  --theme-ink: #141413;
-  --theme-muted: #71685f;
-  --theme-border: #e8e2dc;
+  --theme-ink: #493a32;
+  --theme-primary: #a65f46;
+  --theme-muted: #78675b;
+  --theme-border: #eadccd;
   --portal-ink: var(--theme-ink);
   --portal-green: var(--theme-ink);
   --portal-muted: var(--theme-muted);
@@ -17,23 +18,26 @@ html, body, #app, .v-application, .portal-layout, .login-page {
   background: var(--theme-surface);
 }
 .portal-nav button.active, .portal-nav .v-btn.active {
-  background: #eeebe8 !important;
+  background: #f5e5d5 !important;
   color: var(--theme-ink) !important;
 }
 .portal-brand-mark, .portal-account-avatar {
-  background: #e8e2dc !important;
+  background: #eadccd !important;
   color: var(--theme-ink) !important;
 }
 .login-intro {
-  background: linear-gradient(145deg, #e8e2dc, #faf9f7 70%, #f3f0ee);
+  background: linear-gradient(145deg, #eadccd, #fffaf4 70%, #fbf5ed);
 }
 .login-submit, .primary {
-  background: var(--theme-ink);
+  background: var(--theme-primary);
   color: #fff;
 }
-.login-submit:hover:not(:disabled), .primary:hover:not(:disabled) { background: #34302c; }
+.login-submit:hover:not(:disabled), .primary:hover:not(:disabled) { background: #8d4e39; }
 button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
-  outline: 2px solid #71685f;
+  outline: 2px solid #78675b;
   outline-offset: 3px;
 }
-::selection { background: #d4cbc1; color: #141413; }
+::selection { background: #d9bfa9; color: #493a32; }
+
+/* Soft user bubbles keep long conversations light and readable. */
+.chat-message-row.user .chat-message-content { background: #f5e5d5; border-color: #eadccd; color: #493a32; }

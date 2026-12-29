@@ -342,14 +342,14 @@ function zoomBy(multiplier: number): void { zoom.value = Math.max(.7, Math.min(2
 </template>
 
 <style scoped>
-.kgx-ds-section{background:#fff;border:1px solid #e8e2dc;border-radius:14px;padding:14px 16px;margin-bottom:12px;display:grid;gap:10px;box-shadow:0 6px 20px rgba(40, 34, 28,.03)}
+.kgx-ds-section{background:#fff;border:1px solid #eadccd;border-radius:14px;padding:14px 16px;margin-bottom:12px;display:grid;gap:10px;box-shadow:0 6px 20px rgba(40, 34, 28,.03)}
 .kgx-ds-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
-.kgx-ds-head strong{font-size:13.5px;color:#141413}
-.kgx-ds-head span{font-size:12px;color:#141413}
+.kgx-ds-head strong{font-size:13.5px;color:#493a32}
+.kgx-ds-head span{font-size:12px;color:#493a32}
 .kgx-toolbar-4{grid-template-columns:1.5fr 1fr 1fr .9fr auto!important}
-.kgx-analysis-box{margin-top:16px;padding-top:14px;border-top:1px solid #e8e2dc}
-.kgx-analysis-box h4{margin:0 0 8px;font-size:12px;color:#34302c;letter-spacing:.04em}
+.kgx-analysis-box{margin-top:16px;padding-top:14px;border-top:1px solid #eadccd}
+.kgx-analysis-box h4{margin:0 0 8px;font-size:12px;color:#5b473c;letter-spacing:.04em}
 .kgx-analysis-chips{display:flex;flex-wrap:wrap;gap:6px}
-.kgx-analysis-chips span{font-size:11px;padding:4px 9px;border-radius:999px;background:#f3f0ee;color:#34302c;font-weight:600}
-.kgx-analysis-chips b{margin-left:3px;color:#141413}
+.kgx-analysis-chips span{font-size:11px;padding:4px 9px;border-radius:999px;background:#fbf5ed;color:#5b473c;font-weight:600}
+.kgx-analysis-chips b{margin-left:3px;color:#493a32}
 </style>
